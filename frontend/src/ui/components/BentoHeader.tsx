@@ -1,4 +1,4 @@
-import { Mail, Moon, Sun } from "lucide-react";
+import { LogOut, Mail, Moon, Sun } from "lucide-react";
 import type { ThemeMode } from "../../config/themes";
 import { PROFILE } from "../../data/siteContent";
 
@@ -6,9 +6,17 @@ interface BentoHeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenContact: () => void;
+  isOwner: boolean;
+  onSignOut: () => void;
 }
 
-export function BentoHeader({ theme, onToggleTheme, onOpenContact }: BentoHeaderProps) {
+export function BentoHeader({
+  theme,
+  onToggleTheme,
+  onOpenContact,
+  isOwner,
+  onSignOut,
+}: BentoHeaderProps) {
   return (
     <header className="top-bar">
       <div className="brand-status">
@@ -17,6 +25,19 @@ export function BentoHeader({ theme, onToggleTheme, onOpenContact }: BentoHeader
       </div>
 
       <div className="top-actions">
+        {isOwner && (
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onSignOut}
+            aria-label="Sign out of owner mode"
+            title="Sign out"
+          >
+            <LogOut size={14} />
+            <span>Sign out</span>
+          </button>
+        )}
+
         <a href="#projects" className="nav-pill-link">
           Projects
         </a>

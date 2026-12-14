@@ -35,6 +35,7 @@ export interface ContactTopicOption {
 export const PROFILE = {
   name: "Pavel Stsefanovich",
   domain: "pavel.stsefanovich.com",
+  city: "Austin, TX",
   location: "Austin, TX · Hybrid & Remote (US)",
   roleLine: "Cloud, DevSecOps & AI Platform Engineer",
   bio: "I build calm, self-healing cloud foundations across AWS Commercial & GovCloud, automated FedRAMP/NIST security pipelines, and Bedrock MCP developer platforms that help teams ship faster.",

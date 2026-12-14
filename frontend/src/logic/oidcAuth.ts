@@ -27,6 +27,11 @@ export function isOidcConfigured(config: OidcConfig): boolean {
   return Boolean(config.cognitoDomain.trim() && config.cognitoClientId.trim());
 }
 
+export function isOwnerRoutePath(pathname: string): boolean {
+  const normalized = pathname.trim().replace(/\/+$/, "") || "/";
+  return normalized === "/owner" || normalized === "/admin";
+}
+
 export function normalizeCognitoOrigin(cognitoDomain: string): string {
   const trimmed = cognitoDomain.trim().replace(/\/+$/, "");
   if (!trimmed) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Lock, X } from "lucide-react";
 import { APP_CONFIG } from "../config/env";
 import type { ThemeMode } from "../config/themes";
 import { PROFILE, REPO_SHOWCASE } from "../data/siteContent";
@@ -16,6 +16,7 @@ import {
   handleAuthCallback,
   isDevOwnerEnabled,
   isOidcConfigured,
+  isOwnerRoutePath,
   setDevOwnerEnabled,
   signOutOwner,
   startOwnerLogin,
@@ -44,8 +45,9 @@ export function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [feedError, setFeedError] = useState("");
 
-  // Discrete Owner Auth state (Cognito OIDC PKCE in prod, X-Dev-Owner toggle in local dev)
+  // Protected /owner (/admin) Auth state (Cognito OIDC PKCE in prod, dev gate in local dev)
   const [isOwner, setIsOwner] = useState(false);
+  const [devAuthPromptOpen, setDevAuthPromptOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<FieldNote | null>(null);
 
@@ -102,14 +104,13 @@ export function App() {
     void loadInitialFeed();
   }, [loadInitialFeed]);
 
-  // Handle OIDC /callback and restore existing owner session if present
+  // Handle OIDC /callback, /owner (/admin) route entry, and restore existing owner session
   useEffect(() => {
     const initAuth = async () => {
-      if (
-        oidcEnabled &&
-        typeof window !== "undefined" &&
-        window.location.pathname === "/callback"
-      ) {
+      if (typeof window === "undefined") return;
+      const pathname = window.location.pathname;
+
+      if (oidcEnabled && pathname === "/callback") {
         try {
           await handleAuthCallback(window.location.search, APP_CONFIG);
           window.history.replaceState({}, "", "/");
@@ -121,13 +122,28 @@ export function App() {
         }
       }
 
+      let authenticated = false;
       if (getStoredIdToken() || isDevOwnerEnabled()) {
         try {
           await verifyOwnerSession();
+          authenticated = true;
           setIsOwner(true);
         } catch {
           clearStoredSession();
           setIsOwner(false);
+        }
+      }
+
+      if (isOwnerRoutePath(pathname)) {
+        if (authenticated) {
+          window.history.replaceState({}, "", "/");
+          document.getElementById("field-notes")?.scrollIntoView({ behavior: "smooth" });
+        } else if (oidcEnabled) {
+          await startOwnerLogin(APP_CONFIG);
+        } else if (import.meta.env.DEV) {
+          setDevAuthPromptOpen(true);
+        } else {
+          window.history.replaceState({}, "", "/");
         }
       }
     };
@@ -141,31 +157,36 @@ export function App() {
     applyTheme(updated);
   };
 
-  const handleOwnerAction = async () => {
-    if (isOwner) {
-      setIsOwner(false);
-      if (oidcEnabled) {
-        signOutOwner(APP_CONFIG);
-      } else {
-        setDevOwnerEnabled(false);
+  const handleConfirmDevSignIn = async () => {
+    try {
+      setDevOwnerEnabled(true);
+      await verifyOwnerSession();
+      setIsOwner(true);
+      setDevAuthPromptOpen(false);
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", "/");
       }
-      return;
+      document.getElementById("field-notes")?.scrollIntoView({ behavior: "smooth" });
+    } catch {
+      setDevOwnerEnabled(false);
+      setDevAuthPromptOpen(false);
+      setFeedError("Local Dev Owner sign-in requires the FastAPI dev backend.");
     }
+  };
 
+  const handleCancelDevSignIn = () => {
+    setDevAuthPromptOpen(false);
+    if (typeof window !== "undefined" && isOwnerRoutePath(window.location.pathname)) {
+      window.history.replaceState({}, "", "/");
+    }
+  };
+
+  const handleSignOut = () => {
+    setIsOwner(false);
     if (oidcEnabled) {
-      await startOwnerLogin(APP_CONFIG);
-      return;
-    }
-
-    if (import.meta.env.DEV) {
-      try {
-        setDevOwnerEnabled(true);
-        await verifyOwnerSession();
-        setIsOwner(true);
-      } catch {
-        setDevOwnerEnabled(false);
-        setFeedError("Local Dev Owner sign-in requires backend dev server.");
-      }
+      signOutOwner(APP_CONFIG);
+    } else {
+      setDevOwnerEnabled(false);
     }
   };
 
@@ -187,6 +208,8 @@ export function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenContact={() => setContactOpen(true)}
+        isOwner={isOwner}
+        onSignOut={handleSignOut}
       />
 
       <main className="bento-grid">
@@ -242,20 +265,8 @@ export function App() {
 
       <footer className="site-footer">
         <span>
-          {PROFILE.name} · {PROFILE.location}
+          {PROFILE.name} · {PROFILE.city}
         </span>
-        <div className="footer-right">
-          <span>Built with React, Vite &amp; Pulumi Python on AWS</span>
-          {(oidcEnabled || import.meta.env.DEV) && (
-            <button
-              type="button"
-              className="footer-owner-btn"
-              onClick={() => void handleOwnerAction()}
-            >
-              {isOwner ? "Owner · Sign out" : "Sign in"}
-            </button>
-          )}
-        </div>
       </footer>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
@@ -266,6 +277,50 @@ export function App() {
         onClose={() => setEditorOpen(false)}
         onSaved={() => void loadInitialFeed()}
       />
+
+      {devAuthPromptOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) handleCancelDevSignIn();
+          }}
+        >
+          <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="dev-auth-title">
+            <div className="modal-header">
+              <div>
+                <h2 id="dev-auth-title" className="modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Lock size={16} />
+                  <span>Owner Sign-In (Local Dev)</span>
+                </h2>
+                <p className="modal-subtitle">
+                  In production, <code>/owner</code> redirects to Cognito Hosted UI PKCE.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-icon"
+                onClick={handleCancelDevSignIn}
+                aria-label="Close sign-in dialog"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-actions" style={{ marginTop: 18 }}>
+              <button type="button" className="btn" onClick={handleCancelDevSignIn}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleConfirmDevSignIn()}
+              >
+                Sign in as Dev Owner
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

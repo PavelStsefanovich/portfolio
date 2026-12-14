@@ -43,7 +43,7 @@ flowchart LR
   - Dynamic posts (`manifest.json`, `page-N.json`) and cached YouTube/OpenGraph thumbnails (`/thumbs/*`) are **never committed to git**—they are read directly from CloudFront-cached S3 (`/feed/*`, `/thumbs/*`) with zero Lambda invocations for public visitors.
   - Supports tag filtering, `16:9` thumbnail previews (with graceful domain fallback), and true browser-scroll infinite loading via `IntersectionObserver`.
 - **Zero-Flash Theme System (`src/config/themes.ts`, `src/logic/theme.ts`):** Dark-first Bento Hub with Light/Dark mode toggle persisted in `localStorage` and applied before React mounts.
-- **Discrete Owner Login (`src/logic/oidcAuth.ts`):** Subtle footer `Sign in` button launches Cognito Hosted UI OIDC PKCE (`id_token` Bearer auth) in prod, or a `dev`-only `X-Dev-Owner: true` toggle locally (`make dev`), revealing **Add / Edit / Delete Note** controls.
+- **Protected Owner Login (`/owner` / `/admin`, `src/logic/oidcAuth.ts`):** No public login link is shown to visitors. Navigating directly to `/owner` (or `/admin`) triggers Cognito Hosted UI PKCE (`id_token` Bearer auth) in prod, or a local dev owner gate in `make dev`, unlocking **Add / Edit / Delete Note** controls.
 
 ---
 

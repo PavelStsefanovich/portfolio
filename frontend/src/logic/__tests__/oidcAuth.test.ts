@@ -3,6 +3,7 @@ import {
   buildAuthorizeUrl,
   buildLogoutUrl,
   isOidcConfigured,
+  isOwnerRoutePath,
   isTokenExpired,
 } from "../oidcAuth";
 
@@ -47,5 +48,14 @@ describe("oidcAuth", () => {
     const expired = fakeJwt(1_000_000_000);
     expect(isTokenExpired(future, 1_900_000_000)).toBe(false);
     expect(isTokenExpired(expired, 1_900_000_000)).toBe(true);
+  });
+
+  it("matches dedicated /owner and /admin paths", () => {
+    expect(isOwnerRoutePath("/owner")).toBe(true);
+    expect(isOwnerRoutePath("/owner/")).toBe(true);
+    expect(isOwnerRoutePath("/admin")).toBe(true);
+    expect(isOwnerRoutePath("/admin/")).toBe(true);
+    expect(isOwnerRoutePath("/")).toBe(false);
+    expect(isOwnerRoutePath("/callback")).toBe(false);
   });
 });

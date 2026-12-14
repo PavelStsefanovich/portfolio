@@ -26,7 +26,7 @@
 ## Phase 3: Frontend Bento Hub (`frontend/`) & Contact / Field Notes API (`backend/`)
 - [x] Create root `Makefile` (`sync`, `dev`, `stop-dev`, `seed-notes`, `build-lambda`, `lint`, `test`, `build`) and `.env.example`
 - [x] Implement `backend/` (Python 3.13 + `uv`): config, stateless HMAC SHA-256 Proof-of-Work, honeypot + timing + Pydantic validation, Amazon SES mailer, Cognito OIDC JWKS owner guard (`PyJWT`), SSRF-safe URL/YouTube preview fetcher, S3/local Field Notes chunk publisher, and `pytest` unit suite
-- [x] Implement `frontend/` (React 18 + TS + Vite + CSS Variables + `lucide-react`): Pure Option A Interactive Bento Hub (Hero + Craft, full-width Architecture Strip, 4 GitHub repo cards), Dark/Light theme switcher, DRY S3-backed Field Notes with thumbnails & `IntersectionObserver` infinite scroll, discrete footer Owner PKCE login & Note composer, Contact Modal with Web Worker PoW, and `vitest` unit suite
+- [x] Implement `frontend/` (React 18 + TS + Vite + CSS Variables + `lucide-react`): Pure Option A Interactive Bento Hub (Hero + Craft, full-width Architecture Strip, 4 GitHub repo cards), Dark/Light theme switcher, DRY S3-backed Field Notes with thumbnails & `IntersectionObserver` infinite scroll, dedicated protected `/owner` (`/admin`) PKCE login & Note composer, Contact Modal with Web Worker PoW, and `vitest` unit suite
 
 ---
 
