@@ -1,0 +1,36 @@
+environment: prod
+mailer_backend: ses
+local_data_dir: .local-data
+cors_origins:
+  - http://localhost:5173
+  - https://pavel.stsefanovich.com
+
+aws:
+  region: us-east-1
+  content_bucket_name: ""
+  cloudfront_distribution_id: ""
+  cognito_user_pool_id: ""
+  cognito_client_id: ""
+
+auth:
+  allow_dev_auth_bypass: false
+  owner_email: ""
+  oidc_issuer: ""
+  oidc_audience: ""
+  oidc_jwks_url: ""
+
+contact:
+  sender_email: noreply@stsefanovich.com
+  recipient_email: ""
+  max_urls: 2
+
+notes:
+  storage_backend: s3
+  page_size: 6
+  fetch_timeout_seconds: 6
+
+pow:
+  difficulty: 4
+  min_fill_seconds: 2
+  challenge_ttl_seconds: 300
+  hmac_secret: ""

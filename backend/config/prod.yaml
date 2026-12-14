@@ -1,0 +1,12 @@
+environment: prod
+mailer_backend: ses
+
+auth:
+  allow_dev_auth_bypass: false
+
+notes:
+  storage_backend: s3
+
+pow:
+  difficulty: 4
+  min_fill_seconds: 2

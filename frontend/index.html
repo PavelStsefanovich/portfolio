@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pavel Stsefanovich — Cloud, DevSecOps &amp; AI Platform Engineer</title>
+    <meta
+      name="description"
+      content="Pavel Stsefanovich — Cloud, DevSecOps, and AI Platform Engineer building multi-account AWS foundations, automated security guardrails, and Bedrock MCP platforms."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' dominant-baseline='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='28' fill='%2338bdf8'%3EPS%3C/text%3E%3C/svg%3E"
+    />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var mode = "dark";
+        try {
+          var saved = window.localStorage.getItem("portfolio-ui-theme");
+          if (saved === "light" || saved === "dark") {
+            mode = saved;
+          } else if (
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-color-scheme: light)").matches
+          ) {
+            mode = "light";
+          }
+        } catch (e) {}
+        root.dataset.theme = mode;
+        root.style.colorScheme = mode;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

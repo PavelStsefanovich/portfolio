@@ -1,0 +1,19 @@
+environment: dev
+mailer_backend: local
+
+auth:
+  allow_dev_auth_bypass: true
+  owner_email: owner@example.com
+
+contact:
+  recipient_email: owner@example.com
+
+notes:
+  storage_backend: local
+  page_size: 6
+  fetch_timeout_seconds: 6
+
+pow:
+  difficulty: 3
+  min_fill_seconds: 2
+  hmac_secret: dev-local-hmac-secret-do-not-use-in-prod
