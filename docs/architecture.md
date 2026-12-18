@@ -43,7 +43,7 @@ flowchart LR
   - Dynamic posts (`manifest.json`, `page-N.json`) and cached YouTube/OpenGraph thumbnails (`/thumbs/*`) are **never committed to git**—they are read directly from CloudFront-cached S3 (`/feed/*`, `/thumbs/*`) with zero Lambda invocations for public visitors.
   - Supports tag filtering, `16:9` thumbnail previews (with graceful domain fallback), and true browser-scroll infinite loading via `IntersectionObserver`.
 - **Zero-Flash Theme System (`src/config/themes.ts`, `src/logic/theme.ts`):** Dark-first Bento Hub with Light/Dark mode toggle persisted in `localStorage` and applied before React mounts.
-- **Protected Owner Login (`/owner` / `/admin`, `src/logic/oidcAuth.ts`):** No public login link is shown to visitors. Navigating directly to `/owner` (or `/admin`) triggers Cognito Hosted UI PKCE (`id_token` Bearer auth) in prod, or a local dev owner gate in `make dev`, unlocking **Add / Edit / Delete Note** controls.
+- **Protected Owner Login (`/owner` / `/admin`, `src/logic/oidcAuth.ts`):** No public login link is shown to visitors. Navigating directly to `/owner` (or `/admin`) triggers Cognito Hosted UI PKCE (`id_token` Bearer auth) in prod, or a local dev owner gate in `make dev`, unlocking **Add / Edit / Delete Note** controls (`Sign out` lives in `BentoHeader`).
 
 ---
 
@@ -71,3 +71,52 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
   - State backend: `s3://<aws_account_id>-us-east-1-pulumi-state/portfolio`
   - Secrets provider: `awskms://alias/global-us-east-1-pulumi-state?region=us-east-1`
 - **Public-Safe Guardrail:** `aws_account_id` is resolved dynamically via `aws.get_caller_identity()`; `contactRecipientEmail`, `ownerEmail`, and `powHmacSecret` live strictly in encrypted Pulumi secrets or CI secrets.
+
+---
+
+## 5. Phase 4 Infrastructure & Runtime Environment Contract
+
+> **Sibling Reference:** Mirror the modular Pulumi Python (`uv`) and GitHub Actions patterns from `/home/pavel/workshop/family/infra/` and `/home/pavel/workshop/family/.github/workflows/`.
+
+### Lambda Runtime Environment Variables (`backend/src/portfolio_api/config/settings.py`)
+
+| Variable | Production Value / Source | Notes |
+| :--- | :--- | :--- |
+| `PORTFOLIO_ENV` | `"prod"` | Loads `backend/config/prod.yaml` |
+| `PORTFOLIO_MAILER_BACKEND` | `"ses"` | Uses `SesContactMailer` |
+| `PORTFOLIO_NOTES__STORAGE_BACKEND` | `"s3"` | Uses `S3NotesStorage` |
+| `PORTFOLIO_AUTH__ALLOW_DEV_AUTH_BYPASS` | `"false"` | Explicitly locked `false` in AWS |
+| `PORTFOLIO_AUTH__OWNER_EMAIL` | Pulumi KMS secret (`ownerEmail`) | Single authorized Cognito email |
+| `PORTFOLIO_CONTACT__RECIPIENT_EMAIL` | Pulumi KMS secret (`contactRecipientEmail`) | Destination inbox for contact form |
+| `PORTFOLIO_CONTACT__SENDER_EMAIL` | `"noreply@stsefanovich.com"` | Verified SES domain sender |
+| `PORTFOLIO_POW__HMAC_SECRET` | Pulumi KMS secret (`powHmacSecret`) | Stateless PoW signing key |
+| `PORTFOLIO_AWS__REGION` | `"us-east-1"` | AWS region for SES/S3/Cognito/CF |
+| `PORTFOLIO_AWS__CONTENT_BUCKET_NAME` | `storage.content_bucket.bucket` | Private S3 Field Notes bucket |
+| `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID` | See circular-dependency note below | Optional; triggers `/feed/*` invalidation |
+| `PORTFOLIO_AWS__COGNITO_USER_POOL_ID` | `auth.user_pool.id` | Derives OIDC issuer & JWKS URL |
+| `PORTFOLIO_AWS__COGNITO_CLIENT_ID` | `auth.user_pool_client.id` | Expected JWT audience (`aud`) |
+
+### Frontend Vite Build-Time Variables (`frontend/src/config/env.ts`)
+- `VITE_API_BASE_URL=/api`
+- `VITE_COGNITO_DOMAIN` (Pulumi output `cognito_domain`, e.g., `stsefanovich-portfolio-prod.auth.us-east-1.amazoncognito.com`)
+- `VITE_COGNITO_CLIENT_ID` (Pulumi output `cognito_user_pool_client_id`)
+
+### CloudFront Routing, Security & S3 OAC Rules
+- **`/*` (Default Behavior → `web-assets` S3 OAC):** AWS-managed `CachingOptimized` + `SecurityHeadersPolicy` (`67f7725c-6f97-4210-82d7-5512b31e9d03`) + JS 2.0 `viewer-request` SPA rewrite (rewriting extensionless routes such as `/owner`, `/admin`, and `/callback` to `/index.html`).
+- **`/feed/*` (`content` S3 OAC):** JS 2.0 `viewer-request` guard that **blocks `/feed/items.json`** (returns `404` status response directly at the edge, matching `LocalNotesStorage.read_public_feed_file`) while serving `/feed/manifest.json` and `/feed/page-*.json` via OAC.
+- **`/thumbs/*` (`content` S3 OAC):** `CachingOptimized` read-only via OAC.
+- **`/api/*` (HTTP API Gateway v2):** `CachingDisabled` + `AllViewerExceptHostHeader` origin request policy; HTTP API Gateway `$default` stage configured with throttling (`throttling_rate_limit=2.0`, `throttling_burst_limit=5`).
+- **Explicit 7-Day CloudWatch Log Groups:** Provision explicit `LogGroup(retention_in_days=7)` for Lambda (`/aws/lambda/...`), HTTP API Gateway JSON access logs (`/aws/apigateway/...`), and CloudFront Functions (`/aws/cloudfront/function/...` in `us-east-1`).
+
+### Cognito Single-Owner Pool Contract
+- `allow_admin_create_user_only=True` (zero public self-signup), `UserPoolDomain` with opaque prefix `stsefanovich-portfolio-prod` (configurable), public PKCE client (`generate_secret=False`), callback `https://pavel.stsefanovich.com/callback`, logout `https://pavel.stsefanovich.com`.
+
+### Lambda IAM & Avoiding Pulumi `api` ↔ `cdn` Circular Dependency
+- **Lambda IAM permissions:**
+  - CloudWatch Logs (`logs:CreateLogStream`, `logs:PutLogEvents` on explicit 7-day Log Group)
+  - Amazon SES (`ses:SendEmail` scoped to account/region/identity)
+  - S3 Content Bucket (`s3:ListBucket` on `content_bucket.arn`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `content_bucket.arn/*`)
+  - CloudFront Invalidation (`cloudfront:CreateInvalidation`)
+- **Pulumi Cycle Avoidance:** Because `cdn.py` consumes `api.api_endpoint` (`http-api` origin), `api.py` **must not** reference `cdn.distribution.id` directly inside Lambda environment variables. Instead, resolve `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID` either by:
+  1. Reading it lazily via SSM Parameter Store (`/prod/us-east-1/portfolio/cdn/distribution_id` written in `cdn.py`, plus `ssm:GetParameter` on Lambda IAM), **or**
+  2. Creating `cloudfront.Distribution` before attaching `cloudfront:CreateInvalidation` policy and keeping `feed/*` cache TTL short (`max-age=60`) / reading the SSM parameter at runtime.
