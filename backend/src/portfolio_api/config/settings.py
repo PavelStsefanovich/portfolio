@@ -62,6 +62,7 @@ class AwsConfig(BaseModel):
     region: str = "us-east-1"
     content_bucket_name: str = ""
     cloudfront_distribution_id: str = ""
+    cloudfront_distribution_id_ssm_param: str = ""
     cognito_user_pool_id: str = ""
     cognito_client_id: str = ""
 

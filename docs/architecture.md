@@ -92,7 +92,7 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
 | `PORTFOLIO_POW__HMAC_SECRET` | Pulumi KMS secret (`powHmacSecret`) | Stateless PoW signing key |
 | `PORTFOLIO_AWS__REGION` | `"us-east-1"` | AWS region for SES/S3/Cognito/CF |
 | `PORTFOLIO_AWS__CONTENT_BUCKET_NAME` | `storage.content_bucket.bucket` | Private S3 Field Notes bucket |
-| `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID` | See circular-dependency note below | Optional; triggers `/feed/*` invalidation |
+| `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID_SSM_PARAM` | `"/prod/us-east-1/portfolio/cdn/distribution_id"` | Lazy SSM lookup in `S3NotesStorage` for `/feed/*` invalidation |
 | `PORTFOLIO_AWS__COGNITO_USER_POOL_ID` | `auth.user_pool.id` | Derives OIDC issuer & JWKS URL |
 | `PORTFOLIO_AWS__COGNITO_CLIENT_ID` | `auth.user_pool_client.id` | Expected JWT audience (`aud`) |
 
@@ -114,9 +114,10 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
 ### Lambda IAM & Avoiding Pulumi `api` ↔ `cdn` Circular Dependency
 - **Lambda IAM permissions:**
   - CloudWatch Logs (`logs:CreateLogStream`, `logs:PutLogEvents` on explicit 7-day Log Group)
-  - Amazon SES (`ses:SendEmail` scoped to account/region/identity)
-  - S3 Content Bucket (`s3:ListBucket` on `content_bucket.arn`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `content_bucket.arn/*`)
-  - CloudFront Invalidation (`cloudfront:CreateInvalidation`)
-- **Pulumi Cycle Avoidance:** Because `cdn.py` consumes `api.api_endpoint` (`http-api` origin), `api.py` **must not** reference `cdn.distribution.id` directly inside Lambda environment variables. Instead, resolve `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID` either by:
-  1. Reading it lazily via SSM Parameter Store (`/prod/us-east-1/portfolio/cdn/distribution_id` written in `cdn.py`, plus `ssm:GetParameter` on Lambda IAM), **or**
-  2. Creating `cloudfront.Distribution` before attaching `cloudfront:CreateInvalidation` policy and keeping `feed/*` cache TTL short (`max-age=60`) / reading the SSM parameter at runtime.
+  - Amazon SES (`ses:SendEmail` scoped to account/region identities with `ses:FromAddress` condition matching `noreply@stsefanovich.com`)
+  - S3 Content Bucket (`s3:ListBucket` on `content_bucket.arn`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `content_bucket.arn/feed/*` & `content_bucket.arn/thumbs/*`)
+  - SSM Parameter Store (`ssm:GetParameter` on `/{env}/{region}/portfolio/cdn/distribution_id`)
+  - CloudFront Invalidation (`cloudfront:CreateInvalidation` scoped to `distribution.arn`, attached in `cdn.py`)
+- **Pulumi Cycle Avoidance:** Because `cdn.py` consumes `api.api_endpoint` (`http-api` origin), `api.py` **must not** reference `cdn.distribution` directly. Instead:
+  1. `api.py` sets `PORTFOLIO_AWS__CLOUDFRONT_DISTRIBUTION_ID_SSM_PARAM` (`/{env}/{region}/portfolio/cdn/distribution_id`) and grants `ssm:GetParameter` on that parameter; `S3NotesStorage` resolves and caches it lazily on first feed publish.
+  2. `cdn.py` writes `/{env}/{region}/portfolio/cdn/distribution_id` and attaches the `cloudfront:CreateInvalidation` inline `RolePolicy` to `api.lambda_role.id` after `cloudfront.Distribution` is created.

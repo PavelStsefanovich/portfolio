@@ -3,6 +3,7 @@
 This repository contains the source code and Pulumi (Python) infrastructure for **Pavel Stsefanovich's personal engineering website** (`https://pavel.stsefanovich.com`).
 
 > **Important Context Links:**
+> - Operations Runbook (Deploy, Notes Sync, Destroy): [docs/operations.md](docs/operations.md)
 > - System Architecture & Contracts: [docs/architecture.md](docs/architecture.md)
 > - Project Plan & Milestone Tracker: [docs/roadmap.md](docs/roadmap.md)
 

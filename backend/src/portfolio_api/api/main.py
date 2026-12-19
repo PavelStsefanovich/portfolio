@@ -53,6 +53,7 @@ def _build_notes_storage() -> NotesStorage:
             bucket_name=settings.aws.content_bucket_name,
             region=settings.aws.region,
             cloudfront_distribution_id=settings.aws.cloudfront_distribution_id,
+            cloudfront_distribution_id_ssm_param=settings.aws.cloudfront_distribution_id_ssm_param,
         )
     return LocalNotesStorage(root_dir=settings.resolved_local_content_dir())
 

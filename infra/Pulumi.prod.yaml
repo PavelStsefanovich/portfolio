@@ -1,0 +1,21 @@
+secretsprovider: awskms://alias/global-us-east-1-pulumi-state?region=us-east-1
+config:
+  aws:region: us-east-1
+  portfolio:environment: prod
+  portfolio:enableCustomDomain: "true"
+  portfolio:domainName: pavel.stsefanovich.com
+  portfolio:sesDomainName: stsefanovich.com
+  portfolio:sesSenderEmail: noreply@stsefanovich.com
+  portfolio:cognitoDomainPrefix: stsefanovich-portfolio-prod
+  portfolio:foundationDnsZoneSsmPath: /global/us-east-1/cloud-foundation/dns/stsefanovich.com/zone_id
+  portfolio:foundationCertArnSsmPath: /global/us-east-1/cloud-foundation/acm/stsefanovich.com/wildcard_cert_arn
+  portfolio:logRetentionDays: "7"
+  portfolio:apiThrottleRateLimit: "2"
+  portfolio:apiThrottleBurstLimit: "5"
+  portfolio:ownerEmail:
+    secure: v1:E1MWequ1exLp1PFp:BgpByM/BYBdht8Wq01h1H7byqps8J1JOZg85bB834P/tTOxOubzJjSegNHs=
+  portfolio:contactRecipientEmail:
+    secure: v1:Uhvo40QIJiAEN8UW:i5xFPcN7k7mjxgmQ0YKT/2OWyLX83tPKLs4/4W3Q5R308UgpWc2QHymZqM0=
+  portfolio:powHmacSecret:
+    secure: v1:0sWSPu16fDtAxLNy:zMizV9D8V4yUO9GlsNcyMBAQQKK92Fwyw9sV0pJianBSXjJcIZP3OjnsqONePplFn7kyJRFE3tuMgHxc2Nfz2dKFPNKOJr+f2YSBAtQMq8c=
+encryptedkey: AQICAHhXPMUnPf8OpJka+dPTiyxYT1PhzRn6mSqL/RqALp5VNgEVAwjusvUhA16uzi7sFmcaAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM51lFr5knTw/TH2imAgEQgDsDTgMzd5bwiCxqDtxgfuR0snZxoV6GHMeSSRbetQ/sJxsvW4rNF6a5TO8JK6G+NPYs3clpmqAuiVIuvw==
