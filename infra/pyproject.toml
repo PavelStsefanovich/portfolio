@@ -1,0 +1,31 @@
+[project]
+name = "portfolio-infra"
+version = "0.1.0"
+description = "Pulumi (Python) AWS application infrastructure for pavel.stsefanovich.com"
+requires-python = ">=3.13"
+dependencies = [
+    "pulumi>=3.130.0",
+    "pulumi-aws>=6.55.0",
+    "pydantic>=2.9.0",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.7.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["components", "config"]

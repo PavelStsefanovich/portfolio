@@ -169,17 +169,40 @@ class S3NotesStorage:
         bucket_name: str,
         region: str,
         cloudfront_distribution_id: str = "",
+        cloudfront_distribution_id_ssm_param: str = "",
         s3_client: Any | None = None,
         cf_client: Any | None = None,
+        ssm_client: Any | None = None,
     ) -> None:
         if not bucket_name.strip():
             raise ValueError("PORTFOLIO_AWS__CONTENT_BUCKET_NAME must be configured for S3 notes.")
         self._bucket = bucket_name.strip()
+        self._region = region
         self._distribution_id = cloudfront_distribution_id.strip()
+        self._distribution_id_ssm_param = cloudfront_distribution_id_ssm_param.strip()
         self._s3 = s3_client or boto3.client("s3", region_name=region)
-        self._cf = cf_client or (
-            boto3.client("cloudfront", region_name=region) if self._distribution_id else None
-        )
+        self._cf = cf_client
+        self._ssm = ssm_client
+        self._ssm_lookup_attempted = False
+
+    def _resolve_distribution_id(self) -> str:
+        if self._distribution_id:
+            return self._distribution_id
+        if self._distribution_id_ssm_param and not self._ssm_lookup_attempted:
+            self._ssm_lookup_attempted = True
+            try:
+                self._ssm = self._ssm or boto3.client("ssm", region_name=self._region)
+                resp = self._ssm.get_parameter(Name=self._distribution_id_ssm_param)
+                value = str(resp.get("Parameter", {}).get("Value", "")).strip()
+                if value:
+                    self._distribution_id = value
+            except Exception:
+                logger.warning(
+                    "Failed to resolve CloudFront distribution ID from SSM parameter %s",
+                    self._distribution_id_ssm_param,
+                    exc_info=True,
+                )
+        return self._distribution_id
 
     def load_items(self) -> list[FieldNote]:
         try:
@@ -226,10 +249,12 @@ class S3NotesStorage:
             if key not in valid_keys:
                 self._s3.delete_object(Bucket=self._bucket, Key=key)
 
-        if self._cf and self._distribution_id:
+        dist_id = self._resolve_distribution_id()
+        if dist_id:
             try:
+                self._cf = self._cf or boto3.client("cloudfront", region_name=self._region)
                 self._cf.create_invalidation(
-                    DistributionId=self._distribution_id,
+                    DistributionId=dist_id,
                     InvalidationBatch={
                         "Paths": {"Quantity": 1, "Items": ["/feed/*"]},
                         "CallerReference": f"notes-{int(time.time() * 1000)}",

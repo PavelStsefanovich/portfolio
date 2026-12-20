@@ -1,0 +1,177 @@
+name: Deploy Portfolio Application
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: prod
+        type: choice
+        options:
+          - prod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  verify-backend:
+    name: Verify Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -v
+
+  verify-frontend:
+    name: Verify Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  verify-infra:
+    name: Verify Infra
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -v
+
+  deploy:
+    name: Deploy (${{ inputs.environment || 'prod' }})
+    needs: [verify-backend, verify-frontend, verify-infra]
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'prod' }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_REGION: us-east-1
+      TARGET_ENV: ${{ inputs.environment || 'prod' }}
+      LAMBDA_FUNCTION_NAME: ${{ inputs.environment || 'prod' }}-us-east-1-api-portfolio-fastapi
+      SITE_URL: https://pavel.stsefanovich.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve deployment targets from SSM
+        id: ssm
+        run: |
+          WEB_BUCKET=$(aws ssm get-parameter \
+            --region "${AWS_REGION}" \
+            --name "/${TARGET_ENV}/${AWS_REGION}/portfolio/storage/web_bucket_name" \
+            --query "Parameter.Value" \
+            --output text)
+          DIST_ID=$(aws ssm get-parameter \
+            --region "${AWS_REGION}" \
+            --name "/${TARGET_ENV}/${AWS_REGION}/portfolio/cdn/distribution_id" \
+            --query "Parameter.Value" \
+            --output text)
+          COGNITO_DOMAIN=$(aws ssm get-parameter \
+            --region "${AWS_REGION}" \
+            --name "/${TARGET_ENV}/${AWS_REGION}/portfolio/auth/cognito_domain" \
+            --query "Parameter.Value" \
+            --output text)
+          COGNITO_CLIENT_ID=$(aws ssm get-parameter \
+            --region "${AWS_REGION}" \
+            --name "/${TARGET_ENV}/${AWS_REGION}/portfolio/auth/user_pool_client_id" \
+            --query "Parameter.Value" \
+            --output text)
+          echo "web_bucket=${WEB_BUCKET}" >> "$GITHUB_OUTPUT"
+          echo "distribution_id=${DIST_ID}" >> "$GITHUB_OUTPUT"
+          echo "cognito_domain=${COGNITO_DOMAIN}" >> "$GITHUB_OUTPUT"
+          echo "cognito_client_id=${COGNITO_CLIENT_ID}" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Build and update Lambda function code
+        run: |
+          cd backend && uv sync --frozen --no-dev
+          cd .. && make build-lambda
+          (cd backend/.lambda-build && zip -qr /tmp/lambda.zip .)
+          aws lambda update-function-code \
+            --region "${AWS_REGION}" \
+            --function-name "${LAMBDA_FUNCTION_NAME}" \
+            --zip-file fileb:///tmp/lambda.zip
+          aws lambda wait function-updated-v2 \
+            --region "${AWS_REGION}" \
+            --function-name "${LAMBDA_FUNCTION_NAME}"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend bundle
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_COGNITO_CLIENT_ID: ${{ steps.ssm.outputs.cognito_client_id }}
+          VITE_COGNITO_DOMAIN: ${{ steps.ssm.outputs.cognito_domain }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Sync frontend assets to S3 & invalidate CloudFront
+        run: |
+          aws s3 sync frontend/dist "s3://${{ steps.ssm.outputs.web_bucket }}/" \
+            --region "${AWS_REGION}" \
+            --delete \
+            --exclude "index.html" \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp frontend/dist/index.html "s3://${{ steps.ssm.outputs.web_bucket }}/index.html" \
+            --region "${AWS_REGION}" \
+            --cache-control "public, max-age=0, must-revalidate"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.ssm.outputs.distribution_id }}" \
+            --paths "/*"
+
+      - name: Smoke-test deployed endpoints
+        run: |
+          curl -fsS "${SITE_URL}/api/health"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${SITE_URL}/feed/items.json")
+          if [ "${STATUS}" != "404" ]; then
+            echo "Expected /feed/items.json to return 404, got ${STATUS}" >&2
+            exit 1
+          fi
+          echo "Deployed and verified at ${SITE_URL}"

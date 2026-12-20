@@ -9,6 +9,7 @@ aws:
   region: us-east-1
   content_bucket_name: ""
   cloudfront_distribution_id: ""
+  cloudfront_distribution_id_ssm_param: ""
   cognito_user_pool_id: ""
   cognito_client_id: ""
 

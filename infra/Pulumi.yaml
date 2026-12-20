@@ -1,0 +1,6 @@
+name: portfolio
+runtime:
+  name: python
+  options:
+    virtualenv: .venv
+description: Serverless AWS infrastructure for Pavel Stsefanovich Portfolio (pavel.stsefanovich.com)

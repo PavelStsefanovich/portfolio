@@ -17,7 +17,7 @@ from portfolio_api.api.main import (
 )
 from portfolio_api.config.settings import AppSettings, AuthConfig, NotesConfig, get_settings
 from portfolio_api.data.notes_models import FieldNoteCreateRequest
-from portfolio_api.data.notes_storage import LocalNotesStorage
+from portfolio_api.data.notes_storage import LocalNotesStorage, S3NotesStorage
 from portfolio_api.logic.link_preview import (
     LinkPreviewData,
     UnsafeUrlError,
@@ -281,3 +281,96 @@ def test_notes_service_preserves_custom_note_and_tags(tmp_path: Path) -> None:
     assert note.tags == ["AI", "Video"]
     assert manifest.total == 1
     assert require_owner  # ensures symbol imported cleanly
+
+
+def test_s3_notes_storage_resolves_cloudfront_distribution_from_ssm_once() -> None:
+    class _FakeS3:
+        def __init__(self) -> None:
+            self.puts: list[str] = []
+
+        def put_object(self, **kwargs: Any) -> None:
+            self.puts.append(str(kwargs["Key"]))
+
+        def list_objects_v2(self, **kwargs: Any) -> dict[str, Any]:
+            del kwargs
+            return {"Contents": []}
+
+    class _FakeSsm:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def get_parameter(self, *, Name: str) -> dict[str, Any]:
+            self.calls.append(Name)
+            return {"Parameter": {"Value": "E1234567890ABC"}}
+
+    class _FakeCloudFront:
+        def __init__(self) -> None:
+            self.invalidations: list[tuple[str, list[str]]] = []
+
+        def create_invalidation(
+            self, *, DistributionId: str, InvalidationBatch: dict[str, Any]
+        ) -> None:
+            self.invalidations.append((DistributionId, InvalidationBatch["Paths"]["Items"]))
+
+    s3 = _FakeS3()
+    ssm = _FakeSsm()
+    cf = _FakeCloudFront()
+    storage = S3NotesStorage(
+        bucket_name="acct-us-east-1-prod-portfolio-content",
+        region="us-east-1",
+        cloudfront_distribution_id_ssm_param="/prod/us-east-1/portfolio/cdn/distribution_id",
+        s3_client=s3,
+        cf_client=cf,
+        ssm_client=ssm,
+    )
+
+    storage.publish_feed([], page_size=6)
+    storage.publish_feed([], page_size=6)
+
+    assert ssm.calls == ["/prod/us-east-1/portfolio/cdn/distribution_id"]
+    assert cf.invalidations == [
+        ("E1234567890ABC", ["/feed/*"]),
+        ("E1234567890ABC", ["/feed/*"]),
+    ]
+
+
+def test_s3_notes_storage_degrades_gracefully_on_ssm_failure() -> None:
+    class _FakeS3:
+        def __init__(self) -> None:
+            self.puts: list[str] = []
+
+        def put_object(self, **kwargs: Any) -> None:
+            self.puts.append(str(kwargs["Key"]))
+
+        def list_objects_v2(self, **kwargs: Any) -> dict[str, Any]:
+            del kwargs
+            return {"Contents": []}
+
+    class _FailingSsm:
+        def get_parameter(self, *, Name: str) -> dict[str, Any]:
+            del Name
+            raise RuntimeError("SSM unavailable")
+
+    class _FakeCloudFront:
+        def __init__(self) -> None:
+            self.called = False
+
+        def create_invalidation(self, **kwargs: Any) -> None:
+            del kwargs
+            self.called = True
+
+    s3 = _FakeS3()
+    cf = _FakeCloudFront()
+    storage = S3NotesStorage(
+        bucket_name="acct-us-east-1-prod-portfolio-content",
+        region="us-east-1",
+        cloudfront_distribution_id_ssm_param="/prod/us-east-1/portfolio/cdn/distribution_id",
+        s3_client=s3,
+        cf_client=cf,
+        ssm_client=_FailingSsm(),
+    )
+
+    manifest = storage.publish_feed([], page_size=6)
+    assert manifest.total == 0
+    assert "feed/manifest.json" in s3.puts
+    assert cf.called is False
