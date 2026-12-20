@@ -64,9 +64,10 @@ body::before {
 /* Top Bar */
 .top-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   padding: 10px 16px;
   margin-bottom: 18px;
   border-radius: var(--radius-control);
@@ -80,6 +81,8 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.8rem;
   font-weight: 600;
@@ -94,6 +97,7 @@ body::before {
 }
 
 .pulse-dot {
+  flex-shrink: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -116,8 +120,15 @@ body::before {
 
 .top-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.top-actions .btn {
+  white-space: nowrap;
 }
 
 .nav-pill-link {
@@ -126,6 +137,7 @@ body::before {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--muted);
+  white-space: nowrap;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -485,6 +497,7 @@ body::before {
 
 .repo-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -492,8 +505,10 @@ body::before {
 
 .repo-name-wrap {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .repo-icon-box {
@@ -757,6 +772,7 @@ body::before {
 
 .owner-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -786,7 +802,8 @@ body::before {
 /* Footer */
 .site-footer {
   margin-top: 28px;
-  padding: 16px 4px 0;
+  padding: 16px 58px 4px 4px;
+  min-height: 44px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
@@ -1117,12 +1134,19 @@ body::before {
   gap: 8px;
 }
 
-/* Floating Back-to-Top Button */
-.back-to-top-btn {
-  position: fixed;
-  right: 24px;
+/* Floating Back-to-Top Button (docked inside .page-shell) */
+.back-to-top-dock {
+  position: sticky;
   bottom: 24px;
   z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 10px;
+  margin-top: -42px;
+  pointer-events: none;
+}
+
+.back-to-top-btn {
   width: 42px;
   height: 42px;
   display: inline-flex;
@@ -1160,9 +1184,18 @@ body::before {
 }
 
 @media (max-width: 640px) {
-  .back-to-top-btn {
-    right: 16px;
+  .top-bar {
+    padding: 10px 12px;
+    gap: 8px 12px;
+  }
+
+  .top-actions {
+    gap: 6px;
+  }
+
+  .back-to-top-dock {
     bottom: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
 
