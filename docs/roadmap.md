@@ -3,7 +3,7 @@
 > **For Humans & Agents:** Update this file whenever a task or milestone is completed and verified. Checkboxes (`[x]`) indicate verified deliverables.
 
 ## Current Status
-- **Active Phase:** Phase 5 Complete & Live at `https://pavel.stsefanovich.com` (all phases verified)
+- **Active Phase:** Phase 5 Complete & Live at `https://pavel.stsefanovich.com` — Hardened App-CD OIDC CI/CD & Operations Verified
 - **Design Direction:** Direction 3 — Pure Option A Interactive Bento Hub (`React 18 + TypeScript + Vite + CSS Variables`) + DRY S3-Backed Field Notes (`/owner` PKCE) + Tiny Serverless Contact API (`ARM64 Python 3.13 Lambda + Amazon SES + Stateless SHA-256 Proof-of-Work`)
 - **Domain:** `pavel.stsefanovich.com`
 
@@ -46,3 +46,10 @@
 - [x] Build `backend/.lambda-build/` (`make build-lambda`), initialize Pulumi `prod` stack with KMS secrets (`contactRecipientEmail`, `ownerEmail`, `powHmacSecret`), run `pulumi preview` and `pulumi up`
 - [x] Build `frontend/dist/` with `VITE_API_BASE_URL=/api`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, sync to S3 with immutable asset cache headers, and invalidate CloudFront `/*`
 - [x] Provision single owner user in Cognito (`aws cognito-idp admin-create-user`), verify recipient email in Amazon SES Sandbox, and smoke-test `https://pavel.stsefanovich.com` (Bento UI, Dark/Light mode, `/api/health`, Contact Modal PoW → Gmail delivery with `Reply-To`, `/owner` Cognito PKCE sign-in → publish/edit/delete Field Note, `/feed/items.json` blocked at `404`, and 7-day CloudWatch Log Groups)
+
+---
+
+## Post-Launch Hardening & Operations
+- [x] Unified `Makefile` operational targets (`preview`, `deploy-infra`, `deploy-frontend`, `deploy`, `destroy`, Field Notes targets) with `env -u VIRTUAL_ENV` and lifecycle scripts under `infra/scripts/`
+- [x] Portable Field Notes export/import/seed/sync CLI (`backend/scripts/notes_io.py`) with `pytest` coverage (`backend/tests/test_notes_io.py`) and complete runbook (`docs/operations.md`)
+- [x] Hardened App-CD-only GitHub OIDC split: `ci.yml` auto-runs on PRs & pushes to `main`; `deploy.yml` runs strictly on manual `workflow_dispatch` with `id-token: write` scoped to `jobs.deploy`, `StringEquals` immutable OIDC subject, Python `3.13`, and 40-char `node24` commit SHA-pinned Actions (no Pulumi/IAM/KMS/state access in CI/CD) — verified with live production deploy

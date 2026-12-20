@@ -114,10 +114,10 @@ make deploy-frontend
 ## 3. Publishing Updates
 
 ### Via GitHub Actions (App-CD-Only Manual Human Gate)
-- [.github/workflows/ci.yml](file:///home/pavel/workshop/portfolio/.github/workflows/ci.yml) runs automatically on every `pull_request` and `push` to `main` (and supports manual `workflow_dispatch`).
-- [.github/workflows/deploy.yml](file:///home/pavel/workshop/portfolio/.github/workflows/deploy.yml) is **manual-only** (`workflow_dispatch`) and scoped strictly to **application updates** (no Pulumi CLI, no `iam:*`, no KMS/state access, no DNS/Cognito/SES/API Gateway mutations, and no `portfolio-content` bucket access). Trigger it from **Actions → Deploy Portfolio Application → Run workflow** whenever you want to publish code/content/config updates:
+- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs automatically on every `pull_request` and `push` to `main` (and supports manual `workflow_dispatch`).
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) is **manual-only** (`workflow_dispatch`) and scoped strictly to **application updates** (no Pulumi CLI, no `iam:*`, no KMS/state access, no DNS/Cognito/SES/API Gateway mutations, and no `portfolio-content` bucket access). All third-party Actions are pinned to verified 40-char `node24` commit SHAs, and Python is pinned to `3.13` via `setup-uv`. Trigger it from **Actions → Deploy Portfolio Application → Run workflow** whenever you want to publish code/content/config updates:
   1. Runs `verify-backend` (Ruff + pytest), `verify-frontend` (tsc + Vitest + Vite build), and `verify-infra` (Ruff + Pulumi mock tests) in parallel with **no `id-token: write`**.
-  2. In `jobs.deploy` (`environment: prod`), assumes `AWS_ROLE_ARN` via passwordless GitHub OIDC (`StringEquals` on `repo:PavelStsefanovich/portfolio:environment:prod`).
+  2. In `jobs.deploy` (`environment: prod`), assumes `AWS_ROLE_ARN` via passwordless GitHub OIDC (`StringEquals` on GitHub's immutable subject `repo:PavelStsefanovich@<owner_id>/portfolio@<repo_id>:environment:prod`).
   3. Reads the 4 non-secret stack outputs from SSM (`/prod/us-east-1/portfolio/{storage/web_bucket_name,cdn/distribution_id,auth/cognito_domain,auth/user_pool_client_id}`).
   4. Builds the ARM64 Lambda bundle, zips `backend/.lambda-build/`, calls `aws lambda update-function-code` on `prod-us-east-1-api-portfolio-fastapi`, and waits via `aws lambda wait function-updated-v2`.
   5. Builds `frontend/dist/` with the SSM-fetched Cognito outputs, syncs assets to `web-assets` S3 (`immutable` assets + `max-age=0` `index.html`), invalidates CloudFront `/*` (ABAC-scoped by `Project=portfolio`, `Environment=prod`), and smoke-tests `/api/health` (`200`) + `/feed/items.json` (`404`).
@@ -140,7 +140,7 @@ All supporting AWS infrastructure changes (`infra/`) and teardown (`make destroy
 
 ## 4. Field Notes Import, Export & Dev/Prod Sync
 
-Field Notes live in private S3 (`/feed/*` and `/thumbs/*`) in AWS or `.local-data/content/` locally—never in git. Use the built-in `Makefile` targets (backed by [notes_io.py](file:///home/pavel/workshop/portfolio/backend/scripts/notes_io.py)) to back up, import, seed, or share notes between `local` and `prod`:
+Field Notes live in private S3 (`/feed/*` and `/thumbs/*`) in AWS or `.local-data/content/` locally—never in git. Use the built-in `Makefile` targets (backed by [`notes_io.py`](../backend/scripts/notes_io.py)) to back up, import, seed, or share notes between `local` and `prod`:
 
 | Command | What It Does |
 | :--- | :--- |
@@ -188,7 +188,7 @@ Because the `content` S3 bucket (versioned + `protect=True`) and Cognito User Po
    ```bash
    make destroy
    ```
-   When prompted, type `destroy-prod`. [destroy.sh](file:///home/pavel/workshop/portfolio/infra/scripts/destroy.sh) automatically:
+   When prompted, type `destroy-prod`. [`destroy.sh`](../infra/scripts/destroy.sh) automatically:
    - Lifts Cognito `deletion_protection` and Pulumi `protect` / `retain_on_delete` flags (`protectStatefulResources=false`).
    - Empties both `web-assets` and versioned `content` S3 buckets (all object versions and delete markers).
    - Runs `pulumi destroy --yes` to delete CloudFront, Lambda, HTTP API Gateway, SES domain identity, Route 53 records, Cognito User Pool/Domain, S3 buckets, SSM parameters, and all 4 CloudWatch Log Groups.
@@ -222,4 +222,5 @@ Because the `content` S3 bucket (versioned + `protect=True`) and Cognito User Po
 - **`VIRTUAL_ENV=... does not match .venv` warning:** All `Makefile` targets clear `VIRTUAL_ENV` automatically (`env -u VIRTUAL_ENV`). In an interactive shell, run `deactivate` (or `unset VIRTUAL_ENV`) once.
 - **`EnvVarNotFoundError` in `cloud-foundation` Terragrunt:** `source .env` alone does not export variables to subprocesses; run `set -a && source .env && set +a` before `terragrunt`.
 - **Cognito `Incorrect username or password` / `FORCE_CHANGE_PASSWORD`:** Cognito's pool requires 12+ chars with uppercase, lowercase, and a number. Use `aws cognito-idp admin-set-user-password --permanent` (Step D above) to confirm the user immediately.
+- **`Not authorized to perform sts:AssumeRoleWithWebIdentity` in GitHub Actions:** Check whether GitHub enabled immutable OIDC subjects (`use_immutable_subject: true`), which appends `@<owner_id>` and `@<repo_id>` to the JWT `sub` claim. Inspect the exact expected prefix with `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` and ensure the `cloud-foundation` role's `allowed_subjects` matches it verbatim under `StringEquals`.
 - **Contact form returns `503` in SES Sandbox:** Confirm `contactRecipientEmail` is verified in AWS SES (`aws ses get-identity-verification-attributes --region us-east-1 --identities "<email>"`) and `stsefanovich.com` shows `Success`.

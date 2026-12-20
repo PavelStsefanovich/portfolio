@@ -74,9 +74,24 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
 
 ---
 
-## 5. Phase 4 Infrastructure & Runtime Environment Contract
+## 5. Infrastructure, App-CD OIDC & Runtime Environment Contract
 
-> **Sibling Reference:** Mirror the modular Pulumi Python (`uv`) and GitHub Actions patterns from `/home/pavel/workshop/family/infra/` and `/home/pavel/workshop/family/.github/workflows/`.
+### App-CD vs. Infra-Ops Security Boundary
+- **Supporting Infrastructure (`infra/` — Pulumi Python):** Managed **strictly manually from the owner's workstation** (`make preview`, `make deploy-infra`, `make destroy`) using local AWS admin credentials.
+- **Application CD (`.github/workflows/deploy.yml` — manual `workflow_dispatch` gate):** Uses the minimal **`global-us-east-1-iam-portfolio-deploy`** OIDC role (5 least-privilege statements only):
+  - **OIDC trust:** `StringEquals` on `aud = sts.amazonaws.com` and GitHub's immutable subject `repo:PavelStsefanovich@<owner_id>/portfolio@<repo_id>:environment:prod` (`use_immutable_subject: true`, `allow_any_subject = false`).
+  - **Workflow hardening:** Top-level `permissions: { contents: read }`; `id-token: write` scoped strictly to `jobs.deploy` (`environment: prod`, restricted to `main`); all third-party Actions pinned to full 40-char `node24` commit SHAs; Python pinned to `3.13`.
+  - **Allowed AWS actions:**
+    1. Read-only SSM under `/prod/us-east-1/portfolio/*`.
+    2. `s3:ListBucket` on `<aws_account_id>-us-east-1-prod-portfolio-web-assets`.
+    3. `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `<aws_account_id>-us-east-1-prod-portfolio-web-assets/*` (zero access to `portfolio-content`).
+    4. `lambda:UpdateFunctionCode`, `GetFunction`, `GetFunctionConfiguration` on `prod-us-east-1-api-portfolio-fastapi` (no `UpdateFunctionConfiguration`).
+    5. `cloudfront:CreateInvalidation`, `GetInvalidation` on `distribution/*` conditioned on `aws:ResourceTag/Project = "portfolio"` and `aws:ResourceTag/Environment = "prod"`.
+  - **Zero** `iam:*`, `iam:PassRole`, Pulumi state/KMS, Cognito, SES, Route 53, API Gateway, or CloudWatch Logs permissions exist in the CI/CD role.
+- **Published Non-Secret SSM Parameters (`/prod/us-east-1/portfolio/...`):**
+  - `storage/web_bucket_name`, `storage/content_bucket_name`
+  - `auth/user_pool_id`, `auth/user_pool_client_id`, `auth/cognito_domain`
+  - `cdn/distribution_id`
 
 ### Lambda Runtime Environment Variables (`backend/src/portfolio_api/config/settings.py`)
 
@@ -98,8 +113,8 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
 
 ### Frontend Vite Build-Time Variables (`frontend/src/config/env.ts`)
 - `VITE_API_BASE_URL=/api`
-- `VITE_COGNITO_DOMAIN` (Pulumi output `cognito_domain`, e.g., `stsefanovich-portfolio-prod.auth.us-east-1.amazoncognito.com`)
-- `VITE_COGNITO_CLIENT_ID` (Pulumi output `cognito_user_pool_client_id`)
+- `VITE_COGNITO_DOMAIN` (read from `/prod/us-east-1/portfolio/auth/cognito_domain` in `deploy.yml`, or Pulumi output `cognito_domain` in `make deploy-frontend`, e.g., `stsefanovich-portfolio-prod.auth.us-east-1.amazoncognito.com`)
+- `VITE_COGNITO_CLIENT_ID` (read from `/prod/us-east-1/portfolio/auth/user_pool_client_id` in `deploy.yml`, or Pulumi output `cognito_user_pool_client_id` in `make deploy-frontend`)
 
 ### CloudFront Routing, Security & S3 OAC Rules
 - **`/*` (Default Behavior → `web-assets` S3 OAC):** AWS-managed `CachingOptimized` + `SecurityHeadersPolicy` (`67f7725c-6f97-4210-82d7-5512b31e9d03`) + JS 2.0 `viewer-request` SPA rewrite (rewriting extensionless routes such as `/owner`, `/admin`, and `/callback` to `/index.html`).

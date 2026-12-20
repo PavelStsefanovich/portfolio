@@ -3,7 +3,7 @@
 Personal engineering website for **Pavel Stsefanovich** (*Cloud, DevSecOps & AI Platform Engineer*), built with a snappy **Interactive Bento Hub** frontend and a tiny, zero-maintenance serverless backend on AWS.
 
 > **Documentation:**
-> - Operations Runbook (Deploy, Sync Notes, Auto-CI/CD, Destroy): [docs/operations.md](docs/operations.md)
+> - Operations Runbook (Deploy, Sync Notes, App-CD OIDC, Destroy): [docs/operations.md](docs/operations.md)
 > - System Architecture & Contracts: [docs/architecture.md](docs/architecture.md)
 > - Project Plan & Milestone Tracker: [docs/roadmap.md](docs/roadmap.md)
 > - Agent & Contributor Guidelines: [AGENTS.md](AGENTS.md)
@@ -16,7 +16,7 @@ Personal engineering website for **Pavel Stsefanovich** (*Cloud, DevSecOps & AI 
 - **Backend API (`backend/`):** Minimal Python 3.13 (`uv`) FastAPI + Mangum AWS Lambda (`arm64`) serving:
   - Public **Contact API** (`POST /api/contact`) delivered via **Amazon SES** (`Reply-To` sender), protected by API Gateway throttling, hidden honeypot, minimum fill-time, and a stateless **self-hosted SHA-256 Proof-of-Work** challenge (zero third-party scripts or external CAPTCHA accounts, \$0/mo).
   - Owner-authenticated **Field Notes API** (`PyJWT` JWKS + SSRF-safe link/thumbnail fetcher) publishing edge-cached static JSON pages (`/feed/*`) and thumbnails (`/thumbs/*`) to S3/CloudFront with zero database tables.
-- **Application Infra (`infra/`):** Pulumi (Python 3.13 + `uv`) consuming shared Route 53, wildcard ACM, KMS, and Pulumi state contracts from `cloud-foundation` via AWS SSM Parameter Store—provisioning CloudFront OAC, private S3 web & content buckets, Cognito single-owner User Pool, JS 2.0 edge functions, throttled HTTP API Gateway v2, ARM64 Lambda, and SES Route 53 DKIM records with zero VPC/NAT costs.
+- **Application Infra (`infra/`):** Pulumi (Python 3.13 + `uv`) consuming shared Route 53, wildcard ACM, KMS, and Pulumi state contracts from `cloud-foundation` via AWS SSM Parameter Store—provisioning CloudFront OAC, private S3 web & content buckets, Cognito single-owner User Pool, JS 2.0 edge functions, throttled HTTP API Gateway v2, ARM64 Lambda, and SES Route 53 DKIM records with zero VPC/NAT costs. Infrastructure changes run manually from the workstation (`make deploy-infra` / `make destroy`), while GitHub Actions `deploy.yml` uses a hardened App-CD-only OIDC role (`workflow_dispatch` gate) restricted to Lambda code updates, `web-assets` S3 sync, and ABAC-scoped CloudFront invalidations.
 
 ---
 
