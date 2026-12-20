@@ -203,7 +203,7 @@ export function App() {
   };
 
   return (
-    <div className="page-shell">
+    <div className={`page-shell${isOwner ? " owner-mode" : ""}`}>
       <BentoHeader
         theme={theme}
         onToggleTheme={handleToggleTheme}

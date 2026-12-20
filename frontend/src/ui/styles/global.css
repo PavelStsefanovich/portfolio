@@ -54,6 +54,7 @@ textarea {
   background: var(--tile);
   border: 1px solid var(--border);
   backdrop-filter: blur(10px);
+  transition: border-color 0.22s ease;
 }
 
 .brand-status {
@@ -64,6 +65,13 @@ textarea {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 8px;
+  transition: color 0.15s ease;
+}
+
+.brand-status:hover {
+  color: var(--text);
 }
 
 .pulse-dot {
@@ -126,6 +134,19 @@ textarea {
 .bento-tile:hover {
   transform: translateY(-2px);
   border-color: var(--border-hover);
+}
+
+/* Owner / Admin Mode Indicator */
+.page-shell.owner-mode .top-bar,
+.page-shell.owner-mode .bento-tile,
+.page-shell.owner-mode .note-card,
+.page-shell.owner-mode .notes-empty {
+  border-color: var(--owner-border);
+}
+
+.page-shell.owner-mode .bento-tile:hover,
+.page-shell.owner-mode .note-card:hover {
+  border-color: var(--owner-border-hover);
 }
 
 .span-12 {
@@ -195,6 +216,17 @@ textarea {
   padding: 6px 11px;
   font-size: 0.78rem;
   border-radius: 9px;
+}
+
+.btn-owner-signout {
+  background: var(--owner-border);
+  border-color: var(--owner-border-hover);
+  color: var(--text);
+}
+
+.btn-owner-signout:hover:not(:disabled) {
+  background: var(--owner-border-hover);
+  border-color: var(--danger);
 }
 
 /* Hero Tile */

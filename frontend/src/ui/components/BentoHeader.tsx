@@ -1,6 +1,8 @@
+import type { MouseEvent } from "react";
 import { LogOut, Mail, Moon, Sun } from "lucide-react";
 import type { ThemeMode } from "../../config/themes";
 import { PROFILE } from "../../data/siteContent";
+import { resetUrlToRoot } from "../../logic/navigation";
 
 interface BentoHeaderProps {
   theme: ThemeMode;
@@ -17,18 +19,31 @@ export function BentoHeader({
   isOwner,
   onSignOut,
 }: BentoHeaderProps) {
+  const handleResetHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    resetUrlToRoot();
+  };
+
   return (
     <header className="top-bar">
-      <div className="brand-status">
+      <a
+        href="/"
+        className="brand-status"
+        onClick={handleResetHome}
+        aria-label={`${PROFILE.domain} — reset view to top`}
+      >
         <span className="pulse-dot" aria-hidden="true" />
         <span>{PROFILE.domain}</span>
-      </div>
+      </a>
 
       <div className="top-actions">
         {isOwner && (
           <button
             type="button"
-            className="btn btn-icon"
+            className="btn btn-icon btn-owner-signout"
             onClick={onSignOut}
             aria-label="Sign out of owner mode"
             title="Sign out"
