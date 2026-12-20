@@ -1,5 +1,7 @@
 import { APP_CONFIG } from "../config/env";
-import { getStoredIdToken, isDevOwnerEnabled } from "./oidcAuth";
+import type { CraftItem, ProfileConfig } from "../data/siteContent";
+import { authHeaders } from "./authHeaders";
+import type { FeaturedRepo } from "./reposApi";
 
 export interface FieldNote {
   id: string;
@@ -11,6 +13,7 @@ export interface FieldNote {
   tags: string[];
   kind: "video" | "article";
   thumbnail_path: string | null;
+  pinned: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +23,9 @@ export interface FieldNotesManifest {
   page_size: number;
   total_pages: number;
   tags: string[];
+  profile?: ProfileConfig | null;
+  repos?: FeaturedRepo[] | null;
+  craft?: CraftItem[] | null;
   updated_at: string;
 }
 
@@ -46,6 +52,7 @@ export interface CreateFieldNoteInput {
   summary: string;
   note: string;
   tags: string[];
+  pinned?: boolean;
 }
 
 export interface UpdateFieldNoteInput {
@@ -53,17 +60,7 @@ export interface UpdateFieldNoteInput {
   summary?: string;
   note?: string;
   tags?: string[];
-}
-
-function authHeaders(): Record<string, string> {
-  const token = getStoredIdToken();
-  if (token) {
-    return { Authorization: `Bearer ${token}` };
-  }
-  if (isDevOwnerEnabled()) {
-    return { "X-Dev-Owner": "true" };
-  }
-  return {};
+  pinned?: boolean;
 }
 
 export async function fetchFeedManifest(signal?: AbortSignal): Promise<FieldNotesManifest | null> {
@@ -185,6 +182,26 @@ export async function deleteFieldNote(noteId: string): Promise<FieldNotesManifes
   };
   if (!resp.ok || !data.manifest) {
     throw new Error(data.detail || "Unable to delete Field Note.");
+  }
+  return data.manifest;
+}
+
+export async function reorderFieldNotes(orderedIds: string[]): Promise<FieldNotesManifest> {
+  const resp = await fetch(`${APP_CONFIG.apiBaseUrl}/admin/notes/reorder`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...authHeaders(),
+    },
+    body: JSON.stringify({ ordered_ids: orderedIds }),
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    detail?: string;
+    manifest?: FieldNotesManifest;
+  };
+  if (!resp.ok || !data.manifest) {
+    throw new Error(data.detail || "Unable to reorder Field Notes.");
   }
   return data.manifest;
 }

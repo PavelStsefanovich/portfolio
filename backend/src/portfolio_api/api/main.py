@@ -1,4 +1,4 @@
-"""FastAPI entrypoint and Mangum Lambda handler for Contact & Field Notes API."""
+"""FastAPI entrypoint and Mangum Lambda handler for Contact & Portfolio Config API."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from mangum import Mangum
 
 from portfolio_api.api.auth import OwnerPrincipal, require_owner
 from portfolio_api.config.settings import AppSettings, get_settings
+from portfolio_api.data.craft_models import CraftUpdateRequest
 from portfolio_api.data.mailer import (
     ContactMailer,
     LocalContactMailer,
@@ -27,10 +28,22 @@ from portfolio_api.data.notes_models import (
     LinkPreviewResponse,
 )
 from portfolio_api.data.notes_storage import LocalNotesStorage, NotesStorage, S3NotesStorage
+from portfolio_api.data.profile_models import ProfileConfig
+from portfolio_api.data.repos_models import (
+    CardReorderRequest,
+    FeaturedRepo,
+    FeaturedRepoCreateRequest,
+    FeaturedRepoUpdateRequest,
+)
+from portfolio_api.data.site_config_models import PortfolioConfigImportRequest
+from portfolio_api.logic.config_service import ConfigService
 from portfolio_api.logic.contact_service import ContactService, SpamDetectedError
+from portfolio_api.logic.craft_service import CraftService
 from portfolio_api.logic.link_preview import UnsafeUrlError
 from portfolio_api.logic.notes_service import NoteNotFoundError, NotesService
 from portfolio_api.logic.pow import PowVerificationError
+from portfolio_api.logic.profile_service import ProfileService
+from portfolio_api.logic.repos_service import RepoNotFoundError, ReposService
 
 
 @lru_cache(maxsize=1)
@@ -76,12 +89,55 @@ def get_notes_service(
     return NotesService(settings=settings, storage=storage)
 
 
+def get_repos_service(
+    settings: AppSettings = Depends(get_settings),
+    storage: NotesStorage = Depends(get_notes_storage),
+) -> ReposService:
+    """FastAPI dependency returning configured ReposService."""
+    return ReposService(settings=settings, storage=storage)
+
+
+def get_craft_service(
+    settings: AppSettings = Depends(get_settings),
+    storage: NotesStorage = Depends(get_notes_storage),
+) -> CraftService:
+    """FastAPI dependency returning configured CraftService."""
+    return CraftService(settings=settings, storage=storage)
+
+
+def get_profile_service(
+    settings: AppSettings = Depends(get_settings),
+    storage: NotesStorage = Depends(get_notes_storage),
+) -> ProfileService:
+    """FastAPI dependency returning configured ProfileService."""
+    return ProfileService(settings=settings, storage=storage)
+
+
+def get_config_service(
+    settings: AppSettings = Depends(get_settings),
+    storage: NotesStorage = Depends(get_notes_storage),
+    notes_service: NotesService = Depends(get_notes_service),
+    repos_service: ReposService = Depends(get_repos_service),
+    craft_service: CraftService = Depends(get_craft_service),
+    profile_service: ProfileService = Depends(get_profile_service),
+) -> ConfigService:
+    """FastAPI dependency returning configured aggregated ConfigService."""
+    return ConfigService(
+        settings=settings,
+        storage=storage,
+        notes_service=notes_service,
+        repos_service=repos_service,
+        craft_service=craft_service,
+        profile_service=profile_service,
+    )
+
+
 def create_app(settings: AppSettings | None = None) -> FastAPI:
     """Construct configured FastAPI instance."""
     resolved = settings or get_settings()
     app = FastAPI(
         title="Pavel Stsefanovich Portfolio API",
-        version="0.2.0",
+        version="0.4.0",
         docs_url="/api/docs" if resolved.environment == "dev" else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if resolved.environment == "dev" else None,
@@ -90,7 +146,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-Dev-Owner"],
     )
 
@@ -134,6 +190,51 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
             "email": owner.email,
         }
 
+    # --- Aggregated Portable Config (profile, craft, repos, notes) ---
+
+    @router.get("/admin/config/export")
+    def export_config(
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ConfigService = Depends(get_config_service),
+    ) -> dict[str, object]:
+        return service.export_config()
+
+    @router.post("/admin/config/import")
+    def import_config(
+        payload: PortfolioConfigImportRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ConfigService = Depends(get_config_service),
+    ) -> dict[str, object]:
+        try:
+            return service.import_config(payload)
+        except (UnsafeUrlError, ValueError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # --- Profile & Current Craft ---
+
+    @router.put("/admin/profile")
+    def update_profile(
+        payload: ProfileConfig,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ProfileService = Depends(get_profile_service),
+    ) -> dict[str, object]:
+        profile, manifest = service.update_profile(payload)
+        return {"profile": profile.model_dump(), "manifest": manifest.model_dump()}
+
+    @router.put("/admin/craft")
+    def update_craft(
+        payload: CraftUpdateRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: CraftService = Depends(get_craft_service),
+    ) -> dict[str, object]:
+        items, manifest = service.update_craft(payload)
+        return {
+            "craft": [item.model_dump() for item in items],
+            "manifest": manifest.model_dump(),
+        }
+
+    # --- Field Notes (static routes registered before /{note_id}) ---
+
     @router.post("/admin/notes/preview", response_model=LinkPreviewResponse)
     def preview_note_link(
         payload: LinkPreviewRequest,
@@ -147,6 +248,18 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(exc),
             ) from exc
+
+    @router.put("/admin/notes/reorder")
+    def reorder_notes(
+        payload: CardReorderRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: NotesService = Depends(get_notes_service),
+    ) -> dict[str, object]:
+        try:
+            manifest = service.reorder_notes(payload.ordered_ids)
+            return {"manifest": manifest.model_dump()}
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     @router.post("/admin/notes", status_code=status.HTTP_201_CREATED)
     def create_note(
@@ -189,9 +302,59 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
         except NoteNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
+    # --- Featured Repositories (static routes registered before /{repo_id}) ---
+
+    @router.put("/admin/repos/reorder")
+    def reorder_repos(
+        payload: CardReorderRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ReposService = Depends(get_repos_service),
+    ) -> dict[str, object]:
+        try:
+            manifest = service.reorder_repos(payload.ordered_ids)
+            return {"manifest": manifest.model_dump()}
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    @router.post("/admin/repos", status_code=status.HTTP_201_CREATED)
+    def create_repo(
+        payload: FeaturedRepoCreateRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ReposService = Depends(get_repos_service),
+    ) -> dict[str, object]:
+        repo, manifest = service.create_repo(payload)
+        return {"repo": repo.model_dump(), "manifest": manifest.model_dump()}
+
+    @router.patch("/admin/repos/{repo_id}")
+    def update_repo(
+        repo_id: str,
+        payload: FeaturedRepoUpdateRequest,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ReposService = Depends(get_repos_service),
+    ) -> dict[str, object]:
+        try:
+            repo: FeaturedRepo
+            repo, manifest = service.update_repo(repo_id, payload)
+            return {"repo": repo.model_dump(), "manifest": manifest.model_dump()}
+        except RepoNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @router.delete("/admin/repos/{repo_id}")
+    def delete_repo(
+        repo_id: str,
+        _owner: OwnerPrincipal = Depends(require_owner),
+        service: ReposService = Depends(get_repos_service),
+    ) -> dict[str, object]:
+        try:
+            manifest = service.delete_repo(repo_id)
+            return {"deleted": repo_id, "manifest": manifest.model_dump()}
+        except RepoNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
     app.include_router(router)
 
     if resolved.notes.storage_backend == "local":
+
         @app.get("/feed/{filename}")
         def dev_serve_feed(
             filename: str,

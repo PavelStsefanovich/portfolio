@@ -38,12 +38,12 @@ flowchart LR
 ## 2. Frontend Architecture (`frontend/` — Interactive Bento Hub)
 
 - **Stack:** Lightweight **React 18 + TypeScript + Vite + CSS Custom Properties** + `lucide-react` icons, keeping the runtime footprint small and first paint near-instant.
-- **Data-Driven Static Showcase (`src/data/siteContent.ts`):** Bio summary, Current Craft focus, interactive "How This Site Runs" strip, and featured GitHub repositories (`portfolio`, `cloud-foundation`, `password-manager`, `lib_powershell`) live in a typed data module decoupled from JSX.
+- **Data-Driven Static Showcase (`src/data/siteContent.ts`):** `PROFILE`, `CRAFT_ITEMS`, the interactive "How This Site Runs" strip, and fallback Featured Repositories live in a typed data module decoupled from JSX. Once edited in owner mode, live `profile`, `craft` (4-item snapshot), and `repos` are stored together privately in `feed/site-config.json` inside the `content` S3 bucket and embedded into public `feed/manifest.json` so each card consumes its own slice.
 - **DRY Field Notes Feed (`src/ui/components/FieldNotesSection.tsx`):**
   - Dynamic posts (`manifest.json`, `page-N.json`) and cached YouTube/OpenGraph thumbnails (`/thumbs/*`) are **never committed to git**—they are read directly from CloudFront-cached S3 (`/feed/*`, `/thumbs/*`) with zero Lambda invocations for public visitors.
-  - Supports tag filtering, `16:9` thumbnail previews (with graceful domain fallback), and true browser-scroll infinite loading via `IntersectionObserver`.
+  - Supports tag filtering, `16:9` thumbnail previews (with graceful domain fallback), pinned-first ordering (newest top-left by default), and true browser-scroll infinite loading via `IntersectionObserver`.
 - **Zero-Flash Theme System (`src/config/themes.ts`, `src/logic/theme.ts`):** Dark-first Bento Hub with Light/Dark mode toggle persisted in `localStorage` and applied before React mounts.
-- **Protected Owner Login (`/owner` / `/admin`, `src/logic/oidcAuth.ts`):** No public login link is shown to visitors. Navigating directly to `/owner` (or `/admin`) triggers Cognito Hosted UI PKCE (`id_token` Bearer auth) in prod, or a local dev owner gate in `make dev`, unlocking **Add / Edit / Delete Note** controls (`Sign out` lives in `BentoHeader`).
+- **Protected Owner Login (`/owner` / `/admin`, `src/logic/oidcAuth.ts`):** No public login link is shown to visitors. Navigating directly to `/owner` (or `/admin`) triggers Cognito Hosted UI PKCE (`id_token` Bearer auth) in prod, or a local dev owner gate in `make dev`, unlocking **Edit Profile**, **Edit Current Craft**, **Add / Edit / Delete / Pin / Reorder (native HTML5 drag-and-drop + arrow nudges with batched Save)** for Featured Repositories and Field Notes, and a unified **`Export` / `Import`** (`portfolio-config.json`) toolbar in `BentoHeader` (alongside `Sign out` and dimmed red owner-mode card borders).
 
 ---
 
@@ -55,10 +55,13 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
   - `GET /api/health` — liveness check.
   - `GET /api/contact/challenge` — short-lived, stateless HMAC-SHA256 Proof-of-Work challenge.
   - `POST /api/contact` — enforces API Gateway edge throttling, hidden honeypot (`website_url`), minimum fill-time, stateless SHA-256 Proof-of-Work, URL-count spam filter, and Pydantic field validation before delivering via Amazon SES (`Reply-To` visitor).
-- **Owner-Authenticated Field Notes Endpoints (`require_owner`):**
+- **Owner-Authenticated Portfolio Config, Field Notes & Featured Repositories Endpoints (`require_owner`):**
   - `GET /api/auth/me` — verifies Cognito OIDC JWT (`PyJWT` + JWKS) against KMS-configured `owner_email` (or local `dev` bypass when `allow_dev_auth_bypass=True` and `environment=="dev"`).
+  - `GET /api/admin/config/export`, `POST /api/admin/config/import` — exports/imports the single aggregated `portfolio-config.json` (`{ version, kind, exported_at, profile, craft, repos, notes }`) supporting full or partial updates and `merge`/`replace` modes with one atomic `/feed/*` publish + CloudFront invalidation.
+  - `PUT /api/admin/profile`, `PUT /api/admin/craft` — updates `PROFILE` keys and the fixed 4-item Current Craft card inside private `feed/site-config.json`, embedded into public `feed/manifest.json`.
   - `POST /api/admin/notes/preview` — SSRF-safe HTTP fetcher (rejects private/loopback/link-local IPs across initial URL and redirect hops) extracting YouTube oEmbed / `og:title` / `og:image`.
-  - `POST /api/admin/notes`, `PATCH /api/admin/notes/{id}`, `DELETE /api/admin/notes/{id}` — stores thumbnails in S3/local storage and republishes static `manifest.json` + chunked `page-N.json` files (triggering a `/feed/*` CloudFront invalidation in prod).
+  - `POST /api/admin/notes`, `PATCH /api/admin/notes/{id}`, `DELETE /api/admin/notes/{id}`, `PUT /api/admin/notes/reorder` — stores thumbnails in S3/local storage, supports `pinned` repositioning, newest-first default placement within each pin group, and manual ordering (enforcing pinned-first and preserving unloaded page items).
+  - `POST /api/admin/repos`, `PATCH /api/admin/repos/{id}`, `DELETE /api/admin/repos/{id}`, `PUT /api/admin/repos/reorder` — mirrors Field Notes CRUD, pinning, and ordering inside private `feed/site-config.json` embedded into public `feed/manifest.json` (zero extra infra or IAM changes).
 
 ---
 
@@ -118,7 +121,7 @@ Designed for **\$0/mo maintenance**, **zero database tables**, and **zero third-
 
 ### CloudFront Routing, Security & S3 OAC Rules
 - **`/*` (Default Behavior → `web-assets` S3 OAC):** AWS-managed `CachingOptimized` + `SecurityHeadersPolicy` (`67f7725c-6f97-4210-82d7-5512b31e9d03`) + JS 2.0 `viewer-request` SPA rewrite (rewriting extensionless routes such as `/owner`, `/admin`, and `/callback` to `/index.html`).
-- **`/feed/*` (`content` S3 OAC):** JS 2.0 `viewer-request` guard that **blocks `/feed/items.json`** (returns `404` status response directly at the edge, matching `LocalNotesStorage.read_public_feed_file`) while serving `/feed/manifest.json` and `/feed/page-*.json` via OAC.
+- **`/feed/*` (`content` S3 OAC):** JS 2.0 `viewer-request` allowlist that serves only `/feed/manifest.json` and `/feed/page-*.json` via OAC and **blocks `/feed/items.json`, `/feed/site-config.json`, and any legacy private JSON keys** directly at the edge (`404`, matching `LocalNotesStorage.read_public_feed_file`).
 - **`/thumbs/*` (`content` S3 OAC):** `CachingOptimized` read-only via OAC.
 - **`/api/*` (HTTP API Gateway v2):** `CachingDisabled` + `AllViewerExceptHostHeader` origin request policy; HTTP API Gateway `$default` stage configured with throttling (`throttling_rate_limit=2.0`, `throttling_burst_limit=5`).
 - **Explicit 7-Day CloudWatch Log Groups:** Provision explicit `LogGroup(retention_in_days=7)` for Lambda (`/aws/lambda/...`), HTTP API Gateway JSON access logs (`/aws/apigateway/...`), and CloudFront Functions (`/aws/cloudfront/function/...` in `us-east-1`).

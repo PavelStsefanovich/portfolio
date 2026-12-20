@@ -1,41 +1,83 @@
-import { LogOut, Mail, Moon, Sun } from "lucide-react";
+import type { MouseEvent } from "react";
+import { Download, LogOut, Mail, Moon, Sun, Upload } from "lucide-react";
 import type { ThemeMode } from "../../config/themes";
-import { PROFILE } from "../../data/siteContent";
+import { resetUrlToRoot } from "../../logic/navigation";
 
 interface BentoHeaderProps {
+  domain: string;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenContact: () => void;
   isOwner: boolean;
+  onExportConfig: () => void;
+  onOpenImportConfig: () => void;
   onSignOut: () => void;
 }
 
 export function BentoHeader({
+  domain,
   theme,
   onToggleTheme,
   onOpenContact,
   isOwner,
+  onExportConfig,
+  onOpenImportConfig,
   onSignOut,
 }: BentoHeaderProps) {
+  const handleResetHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    resetUrlToRoot();
+  };
+
   return (
     <header className="top-bar">
-      <div className="brand-status">
+      <a
+        href="/"
+        className="brand-status"
+        onClick={handleResetHome}
+        aria-label={`${domain} — reset view to top`}
+      >
         <span className="pulse-dot" aria-hidden="true" />
-        <span>{PROFILE.domain}</span>
-      </div>
+        <span>{domain}</span>
+      </a>
 
       <div className="top-actions">
         {isOwner && (
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={onSignOut}
-            aria-label="Sign out of owner mode"
-            title="Sign out"
-          >
-            <LogOut size={14} />
-            <span>Sign out</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={onExportConfig}
+              aria-label="Export portfolio config JSON"
+              title="Export aggregated portfolio config"
+            >
+              <Download size={14} />
+              <span>Export</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={onOpenImportConfig}
+              aria-label="Import portfolio config JSON"
+              title="Import aggregated portfolio config"
+            >
+              <Upload size={14} />
+              <span>Import</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon btn-owner-signout"
+              onClick={onSignOut}
+              aria-label="Sign out of owner mode"
+              title="Sign out"
+            >
+              <LogOut size={14} />
+              <span>Sign out</span>
+            </button>
+          </>
         )}
 
         <a href="#projects" className="nav-pill-link">

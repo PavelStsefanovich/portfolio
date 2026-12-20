@@ -374,3 +374,39 @@ def test_s3_notes_storage_degrades_gracefully_on_ssm_failure() -> None:
     assert manifest.total == 0
     assert "feed/manifest.json" in s3.puts
     assert cf.called is False
+
+
+def test_notes_pin_reorder_and_export_import(tmp_path: Path) -> None:
+    client, _ = _make_notes_app(tmp_path, page_size=2)
+    headers = {"X-Dev-Owner": "true"}
+
+    ids: list[str] = []
+    for url in ("https://example.org/1", "https://example.org/2", "https://example.org/3"):
+        resp = client.post("/api/admin/notes", headers=headers, json={"url": url})
+        assert resp.status_code == 201
+        ids.append(resp.json()["note"]["id"])
+
+    # Default order is newest first: ids[2], ids[1], ids[0]
+    page1 = client.get("/feed/page-1.json").json()["items"]
+    assert [n["id"] for n in page1] == [ids[2], ids[1]]
+
+    # Pin oldest note (ids[0]) -> jumps to top-left
+    pin = client.patch(f"/api/admin/notes/{ids[0]}", headers=headers, json={"pinned": True})
+    assert pin.status_code == 200
+    page1_pinned = client.get("/feed/page-1.json").json()["items"]
+    assert page1_pinned[0]["id"] == ids[0]
+    assert page1_pinned[0]["pinned"] is True
+
+    # Reorder partial list (simulating page-1 only loaded): unlisted ids[2] stays appended
+    reorder = client.put(
+        "/api/admin/notes/reorder",
+        headers=headers,
+        json={"ordered_ids": [ids[1], ids[0]]},
+    )
+    assert reorder.status_code == 200
+    p1 = [n["id"] for n in client.get("/feed/page-1.json").json()["items"]]
+    p2 = [n["id"] for n in client.get("/feed/page-2.json").json()["items"]]
+    assert p1 == [ids[0], ids[1]]  # pinned remains first
+    assert p2 == [ids[2]]
+    assert client.get("/feed/site-config.json").status_code == 404
+

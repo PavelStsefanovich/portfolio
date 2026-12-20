@@ -1,4 +1,4 @@
-"""Unit tests for portable Field Notes export, import, seed, and dev/prod sync CLI."""
+"""Unit tests for unified aggregated portfolio config export, import, sync, and dev seed CLI."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from botocore.exceptions import ClientError
 from portfolio_api.config.settings import AppSettings
 from portfolio_api.data.notes_storage import LocalNotesStorage
 from portfolio_api.logic.link_preview import LinkPreviewData, canonicalize_url, extract_youtube_id
-from scripts import notes_io
+from scripts import config_io
 
 
 class _FakeS3:
@@ -99,145 +99,93 @@ def _patch_local_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
         return loaded.model_copy(update={"local_data_dir": str(tmp_path / ".local-data")})
 
     monkeypatch.setattr(
-        notes_io.AppSettings,
+        config_io.AppSettings,
         "load",
         classmethod(lambda cls, *a, **kw: _patched_load(*a, **kw)),
     )
 
 
-def test_export_and_import_roundtrip_merge_and_replace(
+def test_export_and_import_aggregated_config_roundtrip(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _patch_local_settings(monkeypatch, tmp_path)
 
-    # Import minimal JSON into local storage
-    minimal_file = tmp_path / "minimal.json"
-    minimal_file.write_text(
-        json.dumps(
-            [
-                {
-                    "url": "https://youtu.be/CbH_hTv5xfc?si=tracking123",
-                    "note": "AI engineering notes",
-                    "tags": ["AI", "Video"],
-                },
-                {
-                    "url": "https://example.org/post?utm_source=test",
-                    "title": "Custom Title",
-                    "summary": "Custom Summary",
-                    "note": "Useful guide",
-                    "tags": ["Cloud"],
-                    "created_at": "2026-01-01T00:00:00+00:00",
-                },
-            ]
-        ),
-        encoding="utf-8",
-    )
-    added, skipped = notes_io.import_notes(
-        target="local",
-        input_file=minimal_file,
-        mode="merge",
-        preview_fetcher=_fake_preview,
-    )
-    assert (added, skipped) == (2, 0)
+    cfg_file = tmp_path / "portfolio-config.json"
+    bundle = config_io.export_config(target="local", output_file=cfg_file)
+    assert bundle["kind"] == "portfolio-config"
+    assert len(bundle["craft"]) == 4
+    assert len(bundle["repos"]) == 4
 
-    # Export and re-import with merge -> 0 duplicates added
-    exported_file = tmp_path / "backup.json"
-    records = notes_io.export_notes(target="local", output_file=exported_file)
-    assert len(records) == 2
-    assert records[0]["url"] == "https://youtu.be/CbH_hTv5xfc"
+    bundle["profile"]["city"] = "Seattle, WA"
+    bundle["notes"] = [
+        {
+            "url": "https://youtu.be/CbH_hTv5xfc?si=tracking123",
+            "title": "AI Talk",
+            "note": "Pinned note",
+            "tags": ["AI"],
+            "pinned": True,
+        }
+    ]
+    cfg_file.write_text(json.dumps(bundle), encoding="utf-8")
 
-    added2, skipped2 = notes_io.import_notes(
+    result = config_io.import_config(
         target="local",
-        input_file=exported_file,
-        mode="merge",
-        preview_fetcher=_fake_preview,
-    )
-    assert (added2, skipped2) == (0, 2)
-
-    # Replace mode with 1 entry removes the previous 2 notes and old thumbnails
-    single_file = tmp_path / "single.json"
-    single_file.write_text(
-        json.dumps([{"url": "https://example.org/only", "note": "Fresh"}]),
-        encoding="utf-8",
-    )
-    added3, skipped3 = notes_io.import_notes(
-        target="local",
-        input_file=single_file,
+        input_file=cfg_file,
         mode="replace",
         preview_fetcher=_fake_preview,
     )
-    assert (added3, skipped3) == (1, 0)
-    local_storage = LocalNotesStorage(tmp_path / ".local-data" / "content")
-    items = local_storage.load_items()
-    assert len(items) == 1
-    assert items[0].url == "https://example.org/only"
+    assert result["profile_updated"] is True
+    assert result["notes_added"] == 1
+
+    exported2 = config_io.export_config(target="local", output_file=tmp_path / "out2.json")
+    assert exported2["profile"]["city"] == "Seattle, WA"
+    assert exported2["notes"][0]["pinned"] is True
 
 
-def test_sync_to_prod_and_from_prod_with_ssm_and_single_invalidation(
+def test_sync_to_prod_and_from_prod_with_single_invalidation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _patch_local_settings(monkeypatch, tmp_path)
-
-    s3 = _FakeS3()
     ssm = _FakeSsm(
         {
-            "/prod/us-east-1/portfolio/storage/content_bucket_name": (
-                "acct-us-east-1-prod-portfolio-content"
-            ),
+            "/prod/us-east-1/portfolio/storage/content_bucket_name": "acct-prod-content",
             "/prod/us-east-1/portfolio/cdn/distribution_id": "E123PROD",
         }
     )
+    s3 = _FakeS3()
     cf = _FakeCloudFront()
 
-    # Seed local storage with 2 notes + thumbnails
-    seed_file = tmp_path / "seed.json"
-    seed_file.write_text(
-        json.dumps(
-            [
-                {"url": "https://youtu.be/CbH_hTv5xfc", "note": "AI video", "tags": ["AI"]},
-                {"url": "https://example.org/arch", "note": "Arch doc", "tags": ["Cloud"]},
-            ]
-        ),
-        encoding="utf-8",
-    )
-    notes_io.import_notes(
-        target="local",
-        input_file=seed_file,
+    # Dev-only seed notes
+    added, skipped = config_io.seed_notes(mode="replace", preview_fetcher=_fake_preview)
+    assert added > 0 and skipped == 0
+
+    def _no_network_fetch(url: str, timeout: int) -> LinkPreviewData:
+        raise AssertionError(f"Should reuse cached local thumbnail for {url} ({timeout})")
+
+    to_prod = config_io.sync_to_prod(
         mode="replace",
-        preview_fetcher=_fake_preview,
-    )
-
-    # Sync local -> prod (reuses cached local thumbnails + single CloudFront invalidation)
-    def _unexpected_network_fetch(url: str, timeout: int) -> LinkPreviewData:
-        raise AssertionError(f"Should not scrape {url} when local thumbnail is cached ({timeout})")
-
-    added, skipped = notes_io.sync_to_prod(
-        mode="merge",
         ssm_client=ssm,
         s3_client=s3,
         cf_client=cf,
-        preview_fetcher=_unexpected_network_fetch,
+        preview_fetcher=_no_network_fetch,
     )
-    assert (added, skipped) == (2, 0)
+    assert to_prod["notes_added"] == added
     assert cf.invalidations == [("E123PROD", ["/feed/*"])]
+    assert "feed/site-config.json" in s3.objects
     assert "feed/manifest.json" in s3.objects
 
-    # Clear local storage, then sync prod -> local and verify thumbnails + items restored
+    # Wipe local storage and pull back from prod
     local_storage = LocalNotesStorage(tmp_path / ".local-data" / "content")
     for item in local_storage.load_items():
         local_storage.delete_thumbnail(item.thumbnail_path)
     local_storage.publish_feed([], page_size=6)
-    assert local_storage.load_items() == []
 
-    dl_added, dl_skipped = notes_io.sync_from_prod(
-        mode="merge",
+    from_prod = config_io.sync_from_prod(
+        mode="replace",
         ssm_client=ssm,
         s3_client=s3,
     )
-    assert (dl_added, dl_skipped) == (2, 0)
+    assert from_prod["notes_added"] == added
     restored = local_storage.load_items()
-    assert len(restored) == 2
-    for item in restored:
-        assert item.thumbnail_path is not None
-        thumb_name = item.thumbnail_path.removeprefix("/thumbs/")
-        assert local_storage.read_thumbnail(thumb_name) is not None
+    assert len(restored) == added
+    assert all(item.thumbnail_path is not None for item in restored)

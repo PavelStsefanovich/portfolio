@@ -92,9 +92,9 @@ make deploy-frontend
    ```bash
    aws ses get-identity-verification-attributes --region us-east-1 --identities stsefanovich.com
    ```
-4. **(Optional) Seed initial Field Notes in production:**
+4. **(Optional) Sync your local portfolio config (or import a backup) into production:**
    ```bash
-   make seed-notes-prod
+   make sync-config-to-prod
    ```
 
 ### Step E — Configure GitHub Actions App CD (Manual Gate)
@@ -138,40 +138,49 @@ All supporting AWS infrastructure changes (`infra/`) and teardown (`make destroy
 
 ---
 
-## 4. Field Notes Import, Export & Dev/Prod Sync
+## 4. Aggregated Portfolio Config Export, Import & Dev/Prod Sync
 
-Field Notes live in private S3 (`/feed/*` and `/thumbs/*`) in AWS or `.local-data/content/` locally—never in git. Use the built-in `Makefile` targets (backed by [`notes_io.py`](../backend/scripts/notes_io.py)) to back up, import, seed, or share notes between `local` and `prod`:
+Profile metadata (`PROFILE`), **Current Craft** (4 items), **Featured Repositories**, and **Field Notes** are stored privately in S3 (`feed/site-config.json`, `feed/items.json`, `/thumbs/*`) in AWS or `.local-data/content/` locally—never in git—and published into the public edge-cached `feed/manifest.json` + `feed/page-N.json`.
+
+Use the unified `Export` / `Import` buttons in Admin Mode (`BentoHeader`) or the `Makefile` targets (backed by [`config_io.py`](../backend/scripts/config_io.py)) to back up, share, or sync everything via one **`portfolio-config.json`** file:
 
 | Command | What It Does |
 | :--- | :--- |
-| `make export-notes` | Export prod S3 Field Notes to `.local-data/backups/field-notes.json` |
-| `make export-notes TARGET=local FILE=my-notes.json` | Export local dev Field Notes to a custom JSON file |
-| `make import-notes FILE=my-notes.json` | Merge notes from JSON into prod S3 (dedupes by canonical URL, fetches missing thumbnails, invalidates `/feed/*` once) |
-| `make import-notes TARGET=local FILE=my-notes.json` | Import JSON into local dev `.local-data/content/` |
-| `make import-notes FILE=my-notes.json MODE=replace` | Replace all existing prod notes & thumbnails with the JSON file |
-| `make seed-notes` | Seed the 8 built-in sample notes into local dev (deduped) |
-| `make seed-notes-prod` | Seed the 8 built-in sample notes into prod S3 (deduped) |
-| `make sync-notes-to-prod` | Push local dev notes & cached thumbnails → prod S3 (`MODE=merge` by default, or `MODE=replace`) |
-| `make sync-notes-from-prod` | Pull prod S3 notes & thumbnails → local dev `.local-data/content/` |
+| `make seed-notes` | Dev-only: seed the 8 built-in sample Field Notes into local `.local-data/content/` |
+| `make export-config` | Export prod S3 aggregated config to `.local-data/backups/portfolio-config.json` |
+| `make export-config TARGET=local FILE=my-config.json` | Export local dev aggregated config to a custom JSON file |
+| `make import-config FILE=my-config.json` | Import aggregated JSON into prod S3 (`MODE=merge` skips duplicate repos/notes; `MODE=replace` replaces included sections) |
+| `make import-config TARGET=local FILE=my-config.json` | Import aggregated JSON into local dev `.local-data/content/` |
+| `make sync-config-to-prod` | Push local dev profile, craft, repos, notes & cached thumbnails → prod S3 (`MODE=merge` or `MODE=replace`, single `/feed/*` invalidation) |
+| `make sync-config-from-prod` | Pull prod S3 profile, craft, repos, notes & thumbnails → local dev `.local-data/content/` |
 
-### Portable JSON Format
-`import-notes` accepts either full exported backups or minimal hand-written entries (title, summary, and thumbnail are auto-fetched if omitted):
+### Aggregated JSON Format
+`import-config` (and the Admin UI **Import** modal) accepts either a full exported bundle or a subset of sections (`profile`, `craft`, `repos`, `notes`):
 
 ```json
-[
-  {
-    "url": "https://youtu.be/CbH_hTv5xfc",
-    "note": "Clean walkthrough of AI platform workflows.",
-    "tags": ["AI", "Video"]
+{
+  "version": 1,
+  "kind": "portfolio-config",
+  "profile": {
+    "name": "Your Name",
+    "domain": "example.com",
+    "city": "Austin, TX",
+    "location": "Austin, TX · Remote (US)",
+    "roleLine": "Cloud, DevSecOps & AI Platform Engineer",
+    "bio": "Short hero bio...",
+    "experienceTagline": "13+ yrs shipping resilient systems",
+    "githubUrl": "https://github.com/example",
+    "linkedinUrl": "https://www.linkedin.com/in/example"
   },
-  {
-    "url": "https://modelcontextprotocol.io/introduction",
-    "title": "Model Context Protocol (MCP)",
-    "summary": "Open protocol for connecting LLMs to external tools.",
-    "note": "Core reference for MCP server design.",
-    "tags": ["AI", "MCP"]
-  }
-]
+  "craft": [
+    { "tag": "AI", "tone": "sky", "summary": "Bedrock & MCP" },
+    { "tag": "IaC", "tone": "indigo", "summary": "OpenTofu & Pulumi" },
+    { "tag": "Sec", "tone": "emerald", "summary": "GovCloud & FedRAMP" },
+    { "tag": "Ops", "tone": "amber", "summary": "EKS & ARM64 Lambda" }
+  ],
+  "repos": [],
+  "notes": []
+}
 ```
 
 ---
@@ -180,9 +189,9 @@ Field Notes live in private S3 (`/feed/*` and `/thumbs/*`) in AWS or `.local-dat
 
 Because the `content` S3 bucket (versioned + `protect=True`) and Cognito User Pool (`deletion_protection=ACTIVE` + `protect=True`) are protected against accidental deletion in `prod`, use **`make destroy`** rather than raw `pulumi destroy`:
 
-1. **(Optional) Export your Field Notes before destroying:**
+1. **(Optional) Export your portfolio config before destroying:**
    ```bash
-   make export-notes FILE=.local-data/backups/prod-backup.json
+   make export-config FILE=.local-data/backups/prod-backup.json
    ```
 2. **Run safe full teardown:**
    ```bash

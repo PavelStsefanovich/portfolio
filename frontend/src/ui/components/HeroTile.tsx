@@ -1,24 +1,45 @@
-import { ArrowUpRight, Github, Linkedin, Mail } from "lucide-react";
-import { PROFILE } from "../../data/siteContent";
+import { ArrowUpRight, Github, Linkedin, Mail, Pencil } from "lucide-react";
+import type { ProfileConfig } from "../../data/siteContent";
 
 interface HeroTileProps {
+  profile: ProfileConfig;
+  isOwner?: boolean;
+  onEditProfile?: () => void;
   onOpenContact: () => void;
 }
 
-export function HeroTile({ onOpenContact }: HeroTileProps) {
+export function HeroTile({
+  profile,
+  isOwner = false,
+  onEditProfile,
+  onOpenContact,
+}: HeroTileProps) {
   return (
     <section className="bento-tile span-8 hero-tile" aria-labelledby="hero-heading">
       <div className="hero-meta">
         <span className="hero-badge">Available for impact-driven engineering</span>
-        <span>{PROFILE.location}</span>
+        <span className="hero-meta-right">
+          <span>{profile.location}</span>
+          {isOwner && (
+            <button
+              type="button"
+              className="btn btn-icon btn-sm"
+              onClick={onEditProfile}
+              aria-label="Edit profile"
+              title="Edit profile"
+            >
+              <Pencil size={13} />
+            </button>
+          )}
+        </span>
       </div>
 
       <div>
         <h1 id="hero-heading" className="hero-title">
-          {PROFILE.name}
+          {profile.name}
         </h1>
-        <p className="hero-role">{PROFILE.roleLine}</p>
-        <p className="hero-bio">{PROFILE.bio}</p>
+        <p className="hero-role">{profile.roleLine}</p>
+        <p className="hero-bio">{profile.bio}</p>
       </div>
 
       <div className="hero-actions">
@@ -29,7 +50,7 @@ export function HeroTile({ onOpenContact }: HeroTileProps) {
 
         <a
           className="btn"
-          href={PROFILE.githubUrl}
+          href={profile.githubUrl}
           target="_blank"
           rel="noreferrer"
         >
@@ -40,7 +61,7 @@ export function HeroTile({ onOpenContact }: HeroTileProps) {
 
         <a
           className="btn"
-          href={PROFILE.linkedinUrl}
+          href={profile.linkedinUrl}
           target="_blank"
           rel="noreferrer"
         >
