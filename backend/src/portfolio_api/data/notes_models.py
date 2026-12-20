@@ -4,6 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from portfolio_api.data.craft_models import CraftItem
+from portfolio_api.data.profile_models import ProfileConfig
+from portfolio_api.data.repos_models import FeaturedRepo
+
 FieldNoteKind = Literal["video", "article"]
 
 
@@ -19,17 +23,21 @@ class FieldNote(BaseModel):
     tags: list[str] = Field(default_factory=list)
     kind: FieldNoteKind = "article"
     thumbnail_path: str | None = None
+    pinned: bool = False
     created_at: str
     updated_at: str
 
 
 class FieldNotesManifest(BaseModel):
-    """Static manifest consumed by the frontend to discover pages and tags."""
+    """Static manifest consumed by the frontend for pages, tags, profile, repos, and craft."""
 
     total: int
     page_size: int
     total_pages: int
     tags: list[str] = Field(default_factory=list)
+    profile: ProfileConfig | None = None
+    repos: list[FeaturedRepo] | None = None
+    craft: list[CraftItem] | None = None
     updated_at: str
 
 
@@ -68,6 +76,7 @@ class FieldNoteCreateRequest(BaseModel):
     summary: str = Field(default="", max_length=500)
     note: str = Field(default="", max_length=600)
     tags: list[str] = Field(default_factory=list, max_length=6)
+    pinned: bool = False
 
     @field_validator("url", "title", "summary", "note", mode="before")
     @classmethod
@@ -98,6 +107,7 @@ class FieldNoteUpdateRequest(BaseModel):
     summary: str | None = Field(default=None, max_length=500)
     note: str | None = Field(default=None, max_length=600)
     tags: list[str] | None = Field(default=None, max_length=6)
+    pinned: bool | None = None
 
     @field_validator("title", "summary", "note", mode="before")
     @classmethod
@@ -110,3 +120,19 @@ class FieldNoteUpdateRequest(BaseModel):
         if value is None:
             return None
         return FieldNoteCreateRequest._normalize_tags(value)
+
+
+class FieldNoteImportItem(FieldNoteCreateRequest):
+    """Portable Field Note record accepted by the batch import endpoint."""
+
+    domain: str | None = None
+    kind: FieldNoteKind | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class FieldNotesImportRequest(BaseModel):
+    """Batch import payload for Field Notes."""
+
+    mode: Literal["merge", "replace"] = "merge"
+    items: list[FieldNoteImportItem] = Field(max_length=200)

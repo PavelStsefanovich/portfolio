@@ -32,17 +32,29 @@ export interface ContactTopicOption {
   requiresCompany: boolean;
 }
 
-export const PROFILE = {
+export interface ProfileConfig {
+  name: string;
+  domain: string;
+  city: string;
+  location: string;
+  roleLine: string;
+  bio: string;
+  experienceTagline: string;
+  githubUrl: string;
+  linkedinUrl: string;
+}
+
+export const PROFILE: ProfileConfig = {
   name: "Pavel Stsefanovich",
   domain: "pavel.stsefanovich.com",
   city: "Austin, TX",
   location: "Austin, TX · Hybrid & Remote (US)",
   roleLine: "Cloud, DevSecOps & AI Platform Engineer",
-  bio: "I build calm, self-healing cloud foundations across AWS Commercial & GovCloud, automated FedRAMP/NIST security pipelines, and Bedrock MCP developer platforms that help teams ship faster.",
+  bio: "I build calm, self-healing cloud foundations across AWS Commercial & GovCloud, automated FedRAMP/NIST security pipelines, and Bedrock agentic and MCP developer platforms that help teams ship faster.",
   experienceTagline: "13+ yrs shipping resilient systems",
   githubUrl: "https://github.com/PavelStsefanovich",
   linkedinUrl: "https://www.linkedin.com/in/pavel-stsefanovich",
-} as const;
+};
 
 export const CRAFT_ITEMS: readonly CraftItem[] = [
   {

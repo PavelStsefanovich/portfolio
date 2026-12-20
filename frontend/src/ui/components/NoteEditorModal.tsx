@@ -26,6 +26,7 @@ export function NoteEditorModal({
   const [summary, setSummary] = useState("");
   const [noteText, setNoteText] = useState("");
   const [tagsRaw, setTagsRaw] = useState("");
+  const [pinned, setPinned] = useState(false);
   const [previewThumb, setPreviewThumb] = useState<string | null>(null);
   const [fetchingPreview, setFetchingPreview] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,6 +41,7 @@ export function NoteEditorModal({
       setSummary(editingNote.summary);
       setNoteText(editingNote.note);
       setTagsRaw(editingNote.tags.join(", "));
+      setPinned(Boolean(editingNote.pinned));
       setPreviewThumb(editingNote.thumbnail_path);
     } else {
       setUrl("");
@@ -47,6 +49,7 @@ export function NoteEditorModal({
       setSummary("");
       setNoteText("");
       setTagsRaw("");
+      setPinned(false);
       setPreviewThumb(null);
     }
   }, [open, editingNote]);
@@ -91,6 +94,7 @@ export function NoteEditorModal({
             summary: summary.trim(),
             note: noteText.trim(),
             tags: parsedTags,
+            pinned,
           })
         : await createFieldNote({
             url: url.trim(),
@@ -98,6 +102,7 @@ export function NoteEditorModal({
             summary: summary.trim(),
             note: noteText.trim(),
             tags: parsedTags,
+            pinned,
           });
       onSaved(result.manifest);
       onClose();
@@ -215,6 +220,15 @@ export function NoteEditorModal({
               onChange={(e) => setTagsRaw(e.target.value)}
             />
           </div>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={pinned}
+              onChange={(e) => setPinned(e.target.checked)}
+            />
+            <span>Pin to top of Field Notes</span>
+          </label>
 
           {error && (
             <div className="alert-error" role="alert">

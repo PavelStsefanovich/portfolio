@@ -1,10 +1,10 @@
 .PHONY: help sync dev stop-dev dev-backend dev-frontend \
-	seed-notes seed-notes-prod export-notes import-notes sync-notes-to-prod sync-notes-from-prod \
+	seed-notes export-config import-config sync-config-to-prod sync-config-from-prod \
 	build-lambda lint test build infra-login preview deploy-infra deploy-frontend deploy destroy
 
 ENV ?= prod
 TARGET ?= prod
-FILE ?= .local-data/backups/field-notes.json
+FILE ?= .local-data/backups/portfolio-config.json
 MODE ?= merge
 YES ?= 0
 
@@ -22,13 +22,12 @@ help:
 	@echo "  make dev-backend                   Run FastAPI backend locally with hot reload on :8000"
 	@echo "  make dev-frontend                  Run Vite frontend dev server on :5173"
 	@echo ""
-	@echo "Field Notes (Import / Export / Sync):"
-	@echo "  make seed-notes                    Seed sample Field Notes into local dev (.local-data/content/)"
-	@echo "  make seed-notes-prod               Seed sample Field Notes into AWS prod S3 (deduped)"
-	@echo "  make export-notes                  Export Field Notes (TARGET=prod|local FILE=...)"
-	@echo "  make import-notes                  Import Field Notes JSON (TARGET=prod|local FILE=... MODE=merge|replace)"
-	@echo "  make sync-notes-to-prod            Push local .local-data/content/ notes -> prod S3 (MODE=merge|replace)"
-	@echo "  make sync-notes-from-prod          Pull prod S3 notes + thumbs -> local .local-data/content/ (MODE=merge|replace)"
+	@echo "Portfolio Config (Profile, Craft, Repos & Field Notes):"
+	@echo "  make seed-notes                    Dev-only: seed sample Field Notes into local .local-data/content/"
+	@echo "  make export-config                 Export aggregated config JSON (TARGET=prod|local FILE=...)"
+	@echo "  make import-config                 Import aggregated config JSON (TARGET=prod|local FILE=... MODE=merge|replace)"
+	@echo "  make sync-config-to-prod           Push local config + cached thumbs -> prod S3 (MODE=merge|replace)"
+	@echo "  make sync-config-from-prod         Pull prod S3 config + thumbs -> local dev (MODE=merge|replace)"
 	@echo ""
 	@echo "AWS Deploy & Teardown (ENV=prod):"
 	@echo "  make infra-login                   Log into S3 Pulumi backend and select stack $(ENV)"
@@ -113,22 +112,19 @@ dev-frontend:
 	cd frontend && npm run dev
 
 seed-notes:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py seed --target local --mode "$(MODE)"
+	cd backend && env -u VIRTUAL_ENV uv run python scripts/config_io.py seed --mode "$(MODE)"
 
-seed-notes-prod:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py seed --target prod --env "$(ENV)" --mode "$(MODE)"
+export-config:
+	cd backend && env -u VIRTUAL_ENV uv run python scripts/config_io.py export --target "$(TARGET)" --env "$(ENV)" --file "$(FILE)"
 
-export-notes:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py export --target "$(TARGET)" --env "$(ENV)" --file "$(FILE)"
+import-config:
+	cd backend && env -u VIRTUAL_ENV uv run python scripts/config_io.py import --target "$(TARGET)" --env "$(ENV)" --file "$(FILE)" --mode "$(MODE)"
 
-import-notes:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py import --target "$(TARGET)" --env "$(ENV)" --file "$(FILE)" --mode "$(MODE)"
+sync-config-to-prod:
+	cd backend && env -u VIRTUAL_ENV uv run python scripts/config_io.py sync --direction to-prod --env "$(ENV)" --mode "$(MODE)"
 
-sync-notes-to-prod:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py sync --direction to-prod --env "$(ENV)" --mode "$(MODE)"
-
-sync-notes-from-prod:
-	cd backend && env -u VIRTUAL_ENV uv run python scripts/notes_io.py sync --direction from-prod --env "$(ENV)" --mode "$(MODE)"
+sync-config-from-prod:
+	cd backend && env -u VIRTUAL_ENV uv run python scripts/config_io.py sync --direction from-prod --env "$(ENV)" --mode "$(MODE)"
 
 build-lambda:
 	cd backend && env -u VIRTUAL_ENV uv run python scripts/build_lambda.py
