@@ -168,10 +168,10 @@ def test_config_naming_helpers() -> None:
 
 def test_full_portfolio_infra_stack_invariants() -> None:
     mocks = _PortfolioMocks()
-    pulumi.runtime.set_mocks(mocks, preview=False)
 
     @pulumi.runtime.test
     def _build_stack() -> pulumi.Output[Any]:
+        pulumi.runtime.set_mocks(mocks, preview=False)
         cfg = _build_config()
         storage = create_storage_resources(cfg)
         auth = create_auth_resources(cfg)
