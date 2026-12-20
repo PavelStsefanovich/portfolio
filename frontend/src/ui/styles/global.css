@@ -12,10 +12,14 @@ body {
   scroll-behavior: smooth;
   font-family: var(--font-sans);
   background-color: var(--bg);
-  background-image: var(--page-glow);
   color: var(--text);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background-image: var(--page-glow);
+  background-repeat: no-repeat;
 }
 
 a {
@@ -36,7 +40,36 @@ textarea {
   outline-offset: 2px;
 }
 
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--bg-ambient-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: var(--bg-ambient-opacity);
+  filter: var(--bg-ambient-filter);
+  mix-blend-mode: var(--bg-ambient-blend);
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 95% at 50% 42%,
+    #000 55%,
+    rgba(0, 0, 0, 0.85) 85%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 95% at 50% 42%,
+    #000 55%,
+    rgba(0, 0, 0, 0.85) 85%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
 .page-shell {
+  position: relative;
+  z-index: 1;
   max-width: 1120px;
   margin: 0 auto;
   padding: 20px 20px 56px;
@@ -128,6 +161,7 @@ textarea {
   border-radius: var(--radius-tile);
   padding: 24px;
   box-shadow: var(--shadow-tile);
+  backdrop-filter: blur(6px);
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
 }
 
@@ -609,6 +643,7 @@ textarea {
   flex-direction: column;
   justify-content: space-between;
   box-shadow: var(--shadow-tile);
+  backdrop-filter: blur(6px);
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
 }
 

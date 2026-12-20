@@ -27,7 +27,11 @@
   --shadow-tile: 0 18px 40px -24px rgba(0, 0, 0, 0.75);
   --shadow-modal: 0 28px 60px -16px rgba(0, 0, 0, 0.8);
   --hero-glow: radial-gradient(circle at 92% 10%, rgba(56, 189, 248, 0.17), transparent 56%);
-  --page-glow: radial-gradient(ellipse 70% 45% at 20% -5%, rgba(56, 189, 248, 0.09), transparent);
+  --page-glow: none;
+  --bg-ambient-image: url("../../assets/bg-topo-dark.svg");
+  --bg-ambient-opacity: 0.10;
+  --bg-ambient-filter: none;
+  --bg-ambient-blend: normal;
 }
 
 [data-theme="light"] {
@@ -59,6 +63,10 @@
   --shadow-modal: 0 24px 56px -16px rgba(15, 23, 42, 0.28);
   --hero-glow: radial-gradient(circle at 92% 10%, rgba(2, 132, 199, 0.11), transparent 56%);
   --page-glow: radial-gradient(ellipse 70% 45% at 20% -5%, rgba(2, 132, 199, 0.08), transparent);
+  --bg-ambient-image: url("../../assets/bg-ambient-light.jpg");
+  --bg-ambient-opacity: 0.45;
+  --bg-ambient-filter: none;
+  --bg-ambient-blend: normal;
 }
 
 :root {
