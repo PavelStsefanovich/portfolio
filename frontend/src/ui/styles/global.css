@@ -159,12 +159,14 @@ body::before {
 .page-shell.owner-mode .top-bar,
 .page-shell.owner-mode .bento-tile,
 .page-shell.owner-mode .note-card,
-.page-shell.owner-mode .notes-empty {
+.page-shell.owner-mode .notes-empty,
+.page-shell.owner-mode .back-to-top-btn {
   border-color: var(--owner-border);
 }
 
 .page-shell.owner-mode .bento-tile:hover,
-.page-shell.owner-mode .note-card:hover {
+.page-shell.owner-mode .note-card:hover,
+.page-shell.owner-mode .back-to-top-btn.is-visible:hover {
   border-color: var(--owner-border-hover);
 }
 
@@ -1115,9 +1117,59 @@ body::before {
   gap: 8px;
 }
 
+/* Floating Back-to-Top Button */
+.back-to-top-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--tile-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-tile);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.18s ease,
+    color 0.18s ease,
+    visibility 0.2s ease;
+}
+
+.back-to-top-btn.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.back-to-top-btn.is-visible:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .back-to-top-btn {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bento-tile,
   .note-card,
+  .back-to-top-btn,
   .pulse-dot {
     animation: none;
     transition: none;

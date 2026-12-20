@@ -45,6 +45,7 @@ import {
 import { applyTheme, getInitialTheme, nextTheme } from "../logic/theme";
 import { useCardDragReorder } from "../logic/useCardDragReorder";
 import { ArchitectureTile } from "./components/ArchitectureTile";
+import { BackToTopButton } from "./components/BackToTopButton";
 import { BentoHeader } from "./components/BentoHeader";
 import { ContactModal } from "./components/ContactModal";
 import { CraftEditorModal } from "./components/CraftEditorModal";
@@ -593,6 +594,8 @@ export function App() {
           {profile.name} · {profile.city}
         </span>
       </footer>
+
+      <BackToTopButton />
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
 
