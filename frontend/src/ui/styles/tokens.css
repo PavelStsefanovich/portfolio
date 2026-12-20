@@ -30,8 +30,12 @@
   --page-glow: none;
   --bg-ambient-image: url("../../assets/bg-topo-dark.svg");
   --bg-ambient-opacity: 0.10;
-  --bg-ambient-filter: none;
-  --bg-ambient-blend: normal;
+  --bg-ambient-vignette: radial-gradient(
+    ellipse 95% 95% at 50% 42%,
+    transparent 55%,
+    rgba(8, 12, 20, 0.15) 85%,
+    rgba(8, 12, 20, 0.45) 100%
+  );
 }
 
 [data-theme="light"] {
@@ -65,8 +69,12 @@
   --page-glow: radial-gradient(ellipse 70% 45% at 20% -5%, rgba(2, 132, 199, 0.08), transparent);
   --bg-ambient-image: url("../../assets/bg-ambient-light.jpg");
   --bg-ambient-opacity: 0.45;
-  --bg-ambient-filter: none;
-  --bg-ambient-blend: normal;
+  --bg-ambient-vignette: radial-gradient(
+    ellipse 95% 95% at 50% 42%,
+    transparent 55%,
+    rgba(244, 246, 250, 0.15) 85%,
+    rgba(244, 246, 250, 0.45) 100%
+  );
 }
 
 :root {
