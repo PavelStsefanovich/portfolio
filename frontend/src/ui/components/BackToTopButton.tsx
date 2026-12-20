@@ -16,16 +16,18 @@ export function BackToTopButton() {
   }, []);
 
   return (
-    <button
-      type="button"
-      className={`back-to-top-btn${visible ? " is-visible" : ""}`}
-      onClick={() => resetUrlToRoot()}
-      aria-label="Back to top"
-      title="Back to top"
-      aria-hidden={!visible}
-      tabIndex={visible ? 0 : -1}
-    >
-      <ArrowUp size={18} aria-hidden="true" />
-    </button>
+    <div className="back-to-top-dock">
+      <button
+        type="button"
+        className={`back-to-top-btn${visible ? " is-visible" : ""}`}
+        onClick={() => resetUrlToRoot()}
+        aria-label="Back to top"
+        title="Back to top"
+        aria-hidden={!visible}
+        tabIndex={visible ? 0 : -1}
+      >
+        <ArrowUp size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
