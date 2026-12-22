@@ -697,12 +697,12 @@ body::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(2, 6, 23, 0.28);
+  background: rgba(10, 13, 18, 0.28);
   transition: background-color 0.2s ease;
 }
 
 .note-card:hover .note-play-badge {
-  background: rgba(2, 6, 23, 0.14);
+  background: rgba(10, 13, 18, 0.14);
 }
 
 .note-play-circle {
@@ -712,7 +712,7 @@ body::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 23, 42, 0.85);
+  background: rgba(18, 22, 29, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: #ffffff;
 }
@@ -846,7 +846,7 @@ body::before {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(2, 6, 23, 0.72);
+  background: rgba(9, 12, 16, 0.72);
   backdrop-filter: blur(6px);
 }
 
@@ -946,7 +946,7 @@ body::before {
 }
 
 .pow-status.ready {
-  border-color: rgba(52, 211, 153, 0.35);
+  border-color: rgba(82, 183, 147, 0.35);
   color: var(--emerald);
 }
 
@@ -1018,9 +1018,9 @@ body::before {
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  color: #38bdf8;
+  background: rgba(18, 22, 29, 0.86);
+  border: 1px solid rgba(110, 168, 201, 0.46);
+  color: #8cbcd8;
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 700;
@@ -1084,7 +1084,7 @@ body::before {
   padding: 9px 12px;
   border-radius: 10px;
   background: var(--emerald-soft);
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  border: 1px solid rgba(82, 183, 147, 0.35);
   color: var(--emerald);
   font-size: 0.8rem;
   font-weight: 600;
