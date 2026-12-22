@@ -293,6 +293,7 @@ body::before {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.12;
+  color: var(--hero-title-color);
 }
 
 .hero-role {
