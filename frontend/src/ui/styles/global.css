@@ -947,7 +947,7 @@ body::before {
 }
 
 .pow-status.ready {
-  border-color: rgba(82, 183, 147, 0.35);
+  border-color: rgba(69, 194, 150, 0.35);
   color: var(--emerald);
 }
 
@@ -1020,8 +1020,8 @@ body::before {
   padding: 3px 8px;
   border-radius: var(--radius-pill);
   background: rgba(18, 22, 29, 0.86);
-  border: 1px solid rgba(110, 168, 201, 0.46);
-  color: #8cbcd8;
+  border: 1px solid rgba(92, 176, 217, 0.48);
+  color: #79c2e6;
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 700;
@@ -1085,7 +1085,7 @@ body::before {
   padding: 9px 12px;
   border-radius: 10px;
   background: var(--emerald-soft);
-  border: 1px solid rgba(82, 183, 147, 0.35);
+  border: 1px solid rgba(69, 194, 150, 0.35);
   color: var(--emerald);
   font-size: 0.8rem;
   font-weight: 600;
